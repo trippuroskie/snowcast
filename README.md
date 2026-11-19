@@ -63,6 +63,11 @@ Each rung has to beat the one before it to be worth shipping:
 5. **Bias-corrected ensemble** (Phase 2): the same corrected models kept as an ensemble instead
    of averaged. Weekly CRPS 0.413, the best so far. It reliably beats the corrected mean, but its
    lead over the raw ensemble (−0.038, 90% CI −0.086 to +0.010) is not yet significant.
+6. **EMOS** (Phase 2, weekly only): a normal distribution censored at zero, fit by minimum
+   CRPS on the raw ensemble mean and spread with a per-resort multiplier, leave-one-season-out.
+   Weekly CRPS 0.370, best at every resort and in both seasons. It reliably beats the raw
+   ensemble (−0.080, 90% CI −0.153 to −0.011) and NBM (−0.267). Its 80% intervals cover 86% of
+   outcomes (slightly wide), where the raw ensemble's member range covers only 57%.
 
 Scores are MAE, bias, CRPS and CRPS skill against climatology and NBM, broken out by resort,
 season and lead day. The weekly case is a Thursday issue for the Friday to Thursday total.

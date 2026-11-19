@@ -1,6 +1,6 @@
 # Snowcast Phase 1: baseline backtest
 
-Generated 2026-11-18 22:22. Units are inches of liquid water (SWE). Truth is SNOTEL new SWE: the day-over-day rise in snow water on the pillow.
+Generated 2026-11-18 22:29. Units are inches of liquid water (SWE). Truth is SNOTEL new SWE: the day-over-day rise in snow water on the pillow.
 
 - **Scoring season:** Nov 1 to Apr 15. Days are MST (UTC-7), as SNOTEL reports them.
 - **Weekly case:** a forecast issued Thursday for the Friday to Thursday total, using lead days 1 to 7.
@@ -12,6 +12,7 @@ Generated 2026-11-18 22:22. Units are inches of liquid water (SWE). Truth is SNO
 
 | Method                  |   Weeks x resorts |   MAE (in) |   Bias (in) |   CRPS (in) |   CRPSS vs clim |   CRPSS vs NBM | CRPS - NBM, 90% CI      |
 |:------------------------|------------------:|-----------:|------------:|------------:|----------------:|---------------:|:------------------------|
+| EMOS (censored normal)  |               228 |      0.506 |      -0.030 |       0.370 |           0.433 |          0.419 | -0.267 [-0.390, -0.163] |
 | Bias-corrected ensemble |               228 |      0.521 |      -0.096 |       0.413 |           0.368 |          0.352 | -0.225 [-0.374, -0.105] |
 | Multi-model ensemble    |               228 |      0.592 |      -0.326 |       0.451 |           0.310 |          0.293 | -0.187 [-0.346, -0.053] |
 | Bias-corrected mean     |               228 |      0.498 |      -0.050 |       0.498 |           0.236 |          0.218 | -0.139 [-0.253, -0.041] |
@@ -29,6 +30,7 @@ The last column is the mean CRPS difference from NBM, with a 90% bootstrap inter
 
 | Method                  |   Alta |   Brighton |   Park City |   Snowbird |   Solitude |
 |:------------------------|-------:|-----------:|------------:|-----------:|-----------:|
+| EMOS (censored normal)  |  0.513 |      0.279 |       0.251 |      0.530 |      0.283 |
 | Bias-corrected ensemble |  0.567 |      0.315 |       0.278 |      0.600 |      0.311 |
 | Multi-model ensemble    |  0.720 |      0.304 |       0.272 |      0.678 |      0.290 |
 | Bias-corrected mean     |  0.652 |      0.408 |       0.361 |      0.725 |      0.353 |
@@ -44,6 +46,7 @@ The last column is the mean CRPS difference from NBM, with a 90% bootstrap inter
 
 | Method                  |   2024-25 |   2025-26 |   2026-27 |
 |:------------------------|----------:|----------:|----------:|
+| EMOS (censored normal)  |     0.443 |     0.310 |     0.001 |
 | Bias-corrected ensemble |     0.509 |     0.329 |     0.001 |
 | Multi-model ensemble    |     0.554 |     0.361 |     0.001 |
 | Bias-corrected mean     |     0.613 |     0.400 |     0.004 |
