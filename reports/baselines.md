@@ -1,6 +1,6 @@
 # Snowcast Phase 1: baseline backtest
 
-Generated 2026-11-18 22:29. Units are inches of liquid water (SWE). Truth is SNOTEL new SWE: the day-over-day rise in snow water on the pillow.
+Generated 2026-11-19 06:31. Units are inches of liquid water (SWE). Truth is SNOTEL new SWE: the day-over-day rise in snow water on the pillow.
 
 - **Scoring season:** Nov 1 to Apr 15. Days are MST (UTC-7), as SNOTEL reports them.
 - **Weekly case:** a forecast issued Thursday for the Friday to Thursday total, using lead days 1 to 7.
@@ -46,7 +46,7 @@ The last column is the mean CRPS difference from NBM, with a 90% bootstrap inter
 
 | Method                  |   2024-25 |   2025-26 |   2026-27 |
 |:------------------------|----------:|----------:|----------:|
-| EMOS (censored normal)  |     0.443 |     0.310 |     0.001 |
+| EMOS (censored normal)  |     0.442 |     0.310 |     0.001 |
 | Bias-corrected ensemble |     0.509 |     0.329 |     0.001 |
 | Multi-model ensemble    |     0.554 |     0.361 |     0.001 |
 | Bias-corrected mean     |     0.613 |     0.400 |     0.004 |

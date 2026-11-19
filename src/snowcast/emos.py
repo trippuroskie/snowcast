@@ -21,6 +21,7 @@ from scipy.special import ndtr, ndtri
 
 SQRT_PI = np.sqrt(np.pi)
 MIN_SIGMA = 1e-3
+B_LOG_BOUNDS = (np.log(0.05), np.log(20.0))
 
 
 def _phi(z: np.ndarray) -> np.ndarray:
@@ -73,14 +74,22 @@ def fit(resort: Sequence[str], m: np.ndarray, s: np.ndarray, y: np.ndarray) -> E
     resort = np.asarray(resort)
     resorts = sorted(set(resort.tolist()))
     m, s, y = (np.asarray(v, dtype=float) for v in (m, s, y))
+    if not (np.isfinite(m).all() and np.isfinite(s).all() and np.isfinite(y).all()):
+        raise ValueError("EMOS fit needs finite ensemble mean, spread and observations")
 
     def loss(theta: np.ndarray) -> float:
         f = _unpack(theta, resorts)
         mu, sigma = f.params(resort, m, s)
         return float(crps_censored_normal(mu, sigma, y).mean())
 
-    theta0 = np.concatenate([[0.0], np.zeros(len(resorts)), [0.2, 1.0, 0.3]])
-    res = minimize(loss, theta0, method="L-BFGS-B")
+    k = len(resorts)
+    theta0 = np.concatenate([[0.0], np.zeros(k), [0.2, 1.0, 0.3]])
+    # log b is kept to b in [0.05, 20] so a dry training fold can't zero out a resort, and
+    # c, d, e (which only enter squared) are kept non-negative so the fit is unique.
+    bounds = [(None, None)] + [B_LOG_BOUNDS] * k + [(0.0, None)] * 3
+    res = minimize(loss, theta0, method="L-BFGS-B", bounds=bounds)
+    if not res.success or not np.isfinite(res.fun):
+        raise RuntimeError(f"EMOS fit did not converge: {res.message}")
     return _unpack(res.x, resorts)
 
 

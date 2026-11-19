@@ -2,7 +2,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from snowcast.backtest import add_methods, bc_col, clim_sampler, correction_factors, weekly_cases
+from snowcast.backtest import (
+    add_methods,
+    bc_col,
+    clim_sampler,
+    correction_factors,
+    emos_cases,
+    weekly_cases,
+)
 
 
 def wide_frame(issue="2025-01-09", value=0.1, obs=0.2, leads=range(1, 8), season="2024-25"):
@@ -76,3 +83,38 @@ def test_clim_sampler_window_and_wraparound():
     assert daily("x", pd.Timestamp("2025-01-02")).size > 0  # wraps into late December
     weekly = clim_sampler({"x": s}, 7, 10)
     assert np.allclose(weekly("x", pd.Timestamp("2025-02-01")), 7.0)
+
+
+def emos_frame(seasons=("2023-24", "2024-25", "2025-26"), n=40, seed=0):
+    rng = np.random.default_rng(seed)
+    rows = []
+    for season in seasons:
+        for i in range(n):
+            m = rng.gamma(2.0, 0.5)
+            rows.append({
+                "resort": "alta" if i % 2 else "brighton", "issue": i, "season": season,
+                "a": m * 0.8, "b": m, "c": m * 1.2,
+                "obs": max(0.0, 1.5 * m + rng.normal(0, 0.3)),
+            })
+    return pd.DataFrame(rows)
+
+
+def test_emos_cases_are_leave_one_season_out():
+    cases = emos_frame()
+    keep = ["resort", "issue", "season", "obs"]
+    before = emos_cases(cases, keep, ["a", "b", "c"]).set_index(["season", "issue"])
+    poisoned = cases.copy()
+    poisoned.loc[poisoned["season"] == "2024-25", "obs"] = 99.0
+    after = emos_cases(poisoned, keep, ["a", "b", "c"]).set_index(["season", "issue"])
+    # The 2024-25 forecasts come from a fit on the other seasons, so its own obs can't move them.
+    assert np.allclose(before.loc["2024-25", ["mu", "sigma"]], after.loc["2024-25", ["mu", "sigma"]])
+    # The other seasons did learn from the poisoned season.
+    assert not np.allclose(before.loc["2023-24", "mu"], after.loc["2023-24", "mu"])
+
+
+def test_emos_cases_warns_when_a_season_is_skipped():
+    cases = pd.concat([emos_frame(seasons=("2024-25",), n=40),
+                       emos_frame(seasons=("2025-26",), n=10, seed=1)], ignore_index=True)
+    with pytest.warns(UserWarning, match="EMOS skips 2024-25"):
+        out = emos_cases(cases, ["resort", "issue", "season", "obs"], ["a", "b", "c"])
+    assert set(out["season"]) == {"2025-26"}

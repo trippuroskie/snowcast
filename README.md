@@ -13,7 +13,8 @@ A practice project for deployed ML, scoped in DailyTask DT-599.
 The code ingests SNOTEL observations and archived Open-Meteo forecasts into SQLite, then scores
 a ladder of baselines. Nothing is deployed. The VPS deploy is Phase 3.
 
-Headline for weekly Friday to Thursday totals, 2024-25 and 2025-26 (228 resort-weeks):
+Headline for weekly Friday to Thursday totals: 228 resort-weeks, from the 2024-25 and 2025-26
+seasons plus the first week of 2026-27 (5 resort-weeks):
 - **NBM barely beats climatology** (CRPS skill +0.02).
 - **The raw multi-model ensemble beats NBM** (CRPS 0.45 vs 0.64 in of SWE). The bias-corrected
   mean beats NBM too (0.50). In both cases the 90% interval excludes zero.
@@ -65,9 +66,13 @@ Each rung has to beat the one before it to be worth shipping:
    lead over the raw ensemble (−0.038, 90% CI −0.086 to +0.010) is not yet significant.
 6. **EMOS** (Phase 2, weekly only): a normal distribution censored at zero, fit by minimum
    CRPS on the raw ensemble mean and spread with a per-resort multiplier, leave-one-season-out.
-   Weekly CRPS 0.370, best at every resort and in both seasons. It reliably beats the raw
-   ensemble (−0.080, 90% CI −0.153 to −0.011) and NBM (−0.267). Its 80% intervals cover 86% of
-   outcomes (slightly wide), where the raw ensemble's member range covers only 57%.
+   Weekly CRPS 0.370, best at every resort and in both full seasons. It reliably beats the raw
+   ensemble (−0.080, 90% CI −0.153 to −0.011) and NBM (−0.267). Its 10–90% band catches 86.0%
+   of outcomes, and the forecasts themselves put 85.6% of their probability in it, so it is
+   calibrated. (The target is above 80% because in 54% of weeks the 10% point is zero, and
+   then the band also holds the whole chance of no snow.) The raw ensemble's member range
+   catches only 58%. On the two full seasons alone (223 resort-weeks), EMOS scores 0.378 against
+   the raw ensemble's 0.461.
 
 Scores are MAE, bias, CRPS and CRPS skill against climatology and NBM, broken out by resort,
 season and lead day. The weekly case is a Thursday issue for the Friday to Thursday total.
