@@ -89,6 +89,17 @@ Also tested and not adopted: a separate EMOS spread for each resort. It improved
 calibration a little at Alta and Snowbird but left CRPS unchanged (0.371 vs 0.370), so it
 doesn't earn its extra parameters yet.
 
+Also tested and not adopted yet: **storm wind direction** ([`experiments/`](experiments/)).
+Research from the University of Utah ([`docs/forecasting-challenges.md`](docs/forecasting-challenges.md))
+says wind direction decides which canyon gets the most snow. The archive has no past
+ridge-top wind forecasts, so the test used ECMWF IFS 100 m winds, weighted by forecast
+precipitation and averaged over the five resorts into one flow direction per week. EMOS's
+per-resort multiplier was then scaled by how northwesterly that flow was. The signal points the
+way the research predicts: the fitted northwest boost is largest at Snowbird and Alta and
+smallest at Brighton, in every season held out. CRPS improved to 0.352, but the gain over EMOS
+(−0.018, 90% CI −0.055 to +0.015) is not yet reliable. One shared wind parameter gave −0.013
+(CI −0.047 to +0.017). Worth re-testing once a live season adds data.
+
 Scores are MAE, bias, CRPS and CRPS skill against climatology and NBM, broken out by resort,
 season and lead day. The weekly case is a Thursday issue for the Friday to Thursday total.
 Differences against NBM come with a 90% bootstrap interval that resamples whole weeks.
