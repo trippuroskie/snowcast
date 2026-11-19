@@ -148,7 +148,30 @@ def _(alt, method_pick, mo, ts_resort, ts_season, weekly):
         .encode(x="issue:T", y="point:Q", color="Method:N",
                 tooltip=["Method", "issue:T", alt.Tooltip("point:Q", format=".2f"), alt.Tooltip("obs:Q", format=".2f")])
     )
-    mo.ui.altair_chart((_bars + _lines).properties(width=720, height=320))
+    _layers = [_bars]
+    _note = ""
+    _e = _sub[(_sub["method"] == "emos") & _sub["mu"].notna()].copy()
+    if len(_e):
+        from snowcast.emos import quantile as _q
+
+        _e["q10"] = _q(_e["mu"].to_numpy(), _e["sigma"].to_numpy(), 0.1)
+        _e["q90"] = _q(_e["mu"].to_numpy(), _e["sigma"].to_numpy(), 0.9)
+        _layers.append(
+            alt.Chart(_e)
+            .mark_area(color="#e45756", opacity=0.18, interpolate="monotone")
+            .encode(x="issue:T", y="q10:Q", y2="q90:Q",
+                    tooltip=["issue:T", alt.Tooltip("q10:Q", title="EMOS 10%", format=".2f"),
+                             alt.Tooltip("q90:Q", title="EMOS 90%", format=".2f"),
+                             alt.Tooltip("obs:Q", format=".2f")])
+        )
+        _inside = ((_e["obs"] >= _e["q10"]) & (_e["obs"] <= _e["q90"])).mean()
+        _note = (f"Shaded band: EMOS 10–90% range. The observed total fell inside it in "
+                 f"{_inside:.0%} of {len(_e)} weeks here (about 80% expected if calibrated).")
+    _layers.append(_lines)
+    mo.vstack([
+        mo.ui.altair_chart(alt.layer(*_layers).properties(width=720, height=320)),
+        mo.md(_note),
+    ])
     return
 
 
