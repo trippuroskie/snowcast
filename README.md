@@ -114,7 +114,24 @@ uv run snowcast ingest-snotel
 uv run snowcast ingest-forecasts
 uv run snowcast backtest     # writes reports/baselines.md and CSVs
 uv run pytest
+
+# this week's forecast and the web page
+uv run snowcast forecast     # Thursday: freeze this week's EMOS forecast to forecasts/YYYY-MM-DD.json
+uv run snowcast site         # build site/index.html (static; terrain map, cards, track record)
 ```
+
+**Forecasts are frozen.** `snowcast forecast` takes each model's latest run for the coming Friday
+to Thursday, fits EMOS on every scored week, and writes one JSON per Thursday into `forecasts/`
+(committed). It refuses to overwrite a published week (`--force` only for fixing a mistake before
+publishing), so the live season is graded against what was actually shown. The page grades each
+frozen forecast against SNOTEL once its week is over and all 7 days are in.
+
+**The web page** is one static HTML file with its data embedded. The terrain map uses USGS
+shaded relief and topo tiles (public domain) via MapLibre. Each resort's circle sits at its
+SNOTEL station, the point the forecast is for: the page doesn't draw a snowfall surface between
+stations, because station snow can differ from the surrounding slopes by ±75%
+([research notes](docs/forecasting-challenges.md)). Snow depth is shown only as a rough range
+(10–15 in. per inch of water).
 
 Data goes to `./data` (SQLite + Parquet cache, not committed). Override it with
 `SNOWCAST_DATA` and `SNOWCAST_REPORTS`. Settled months of forecasts are cached, so re-runs only

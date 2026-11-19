@@ -5,7 +5,8 @@ from __future__ import annotations
 import argparse
 from datetime import date, timedelta
 
-from . import backtest, openmeteo, report, snotel, store
+from . import backtest, live, openmeteo, report, snotel, store
+from . import site as site_mod
 from .config import (
     BACKFILL_START,
     CLIM_START,
@@ -15,7 +16,9 @@ from .config import (
     RESORTS,
     RESORTS_BY_KEY,
     data_dir,
+    forecasts_dir,
     reports_dir,
+    site_dir,
 )
 
 
@@ -59,6 +62,21 @@ def run_backtest(args: argparse.Namespace) -> None:
     print(f"wrote {path}")
 
 
+def make_forecast(args: argparse.Namespace) -> None:
+    forecast = live.make_forecast(_db(), today=args.date)
+    path = live.freeze(forecast, forecasts_dir(), force=args.force)
+    for r in forecast["resorts"]:
+        line = (f"{r['q50']:.2f} in. (80%: {r['q10']:.2f}-{r['q90']:.2f})" if r["ok"]
+                else r["reason"])
+        print(f"  {r['name']:10s} {line}")
+    print(f"wrote {path}")
+
+
+def build_site(args: argparse.Namespace) -> None:
+    path = site_mod.build(forecasts_dir(), reports_dir(), data_dir(), site_dir(), _db())
+    print(f"wrote {path}")
+
+
 def run_all(args: argparse.Namespace) -> None:
     ingest_snotel(argparse.Namespace(start=CLIM_START, end=None, resort=args.resort))
     ingest_forecasts(argparse.Namespace(start=BACKFILL_START, end=None, resort=args.resort))
@@ -85,6 +103,11 @@ def main(argv: list[str] | None = None) -> None:
         start=BACKFILL_START)
     add("backtest", run_backtest, "score the baselines and write reports/baselines.md")
     add("all", run_all, "ingest everything, then backtest")
+    p = add("forecast", make_forecast, "make and freeze this week's forecast (Thursday issue)")
+    p.add_argument("--date", type=date.fromisoformat, default=None,
+                   help="pretend today is this date (default: today)")
+    p.add_argument("--force", action="store_true", help="overwrite an already frozen forecast")
+    add("site", build_site, "build the static web page from the latest forecast")
 
     args = parser.parse_args(argv)
     args.fn(args)
