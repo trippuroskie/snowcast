@@ -17,6 +17,10 @@ snowcast = "snowcast.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]
+notebook = [
+    "altair>=6.3.0",
+    "marimo>=0.25.2",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -30,3 +34,7 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.marimo.runtime]
+# marimo 0.25 defaults this to false in edit mode, so cells would not run on open
+auto_instantiate = true
