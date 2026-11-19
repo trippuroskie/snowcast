@@ -48,3 +48,20 @@ def test_median_and_quantiles_are_floored_at_zero():
     mu, sigma = np.array([-1.0, 2.0]), np.array([0.5, 1.0])
     assert emos.predict_median(mu, sigma).tolist() == [0.0, 2.0]
     assert emos.quantile(mu, sigma, 0.1)[0] == 0.0
+
+
+def test_fit_rejects_missing_inputs():
+    with pytest.raises(ValueError):
+        emos.fit(["a", "a"], np.array([1.0, np.nan]), np.array([0.1, 0.1]), np.array([1.0, 0.0]))
+
+
+def test_fit_keeps_parameters_in_range_for_a_dry_resort():
+    rng = np.random.default_rng(1)
+    n = 200
+    resort = np.where(np.arange(n) % 2 == 0, "wet", "dry")
+    m = rng.gamma(2.0, 0.5, n)
+    s = 0.3 * m + 0.05
+    y = np.where(resort == "wet", np.maximum(0, m + rng.normal(0, 0.3, n)), 0.0)
+    f = emos.fit(resort, m, s, y)
+    assert f.b["dry"] >= 0.05 - 1e-9
+    assert min(f.c, f.d, f.e) >= 0

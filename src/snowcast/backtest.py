@@ -16,6 +16,7 @@ Everything is liquid-equivalent inches, compared with observed new SWE.
 from __future__ import annotations
 
 import sqlite3
+import warnings
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
@@ -37,6 +38,7 @@ from .scoring import bootstrap_crps_diff, crps_samples, summarize
 
 PRIOR_IN = 2.0  # shrinks bias-correction factors toward 1 (inches of liquid on each side)
 MIN_MEMBERS = 3  # fewest models for a mean/ensemble
+EMOS_MIN_TRAIN = 30  # fewest training cases for an EMOS fit
 CLIM_DAILY_HALF_WINDOW = 7  # days either side of the calendar day
 CLIM_WEEKLY_HALF_WINDOW = 10
 
@@ -220,7 +222,13 @@ def emos_cases(cases: pd.DataFrame, keep: Sequence[str], models: Sequence[str]) 
     for season in cases["season"].unique():
         test = (cases["season"] == season).to_numpy() & enough
         train = (cases["season"] != season).to_numpy() & enough
-        if not test.any() or train.sum() < 30:
+        if not test.any():
+            continue
+        if train.sum() < EMOS_MIN_TRAIN:
+            # Other methods still score this season, so EMOS's own averages would cover
+            # different weeks. Paired comparisons (CRPSS, bootstrap) stay fair; say so.
+            warnings.warn(f"EMOS skips {season}: only {int(train.sum())} training cases",
+                          stacklevel=2)
             continue
         f = emos.fit(cases.loc[train, "resort"], m[train], s[train], y[train])
         mu[test], sigma[test] = f.params(cases.loc[test, "resort"], m[test], s[test])

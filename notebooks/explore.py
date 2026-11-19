@@ -150,12 +150,19 @@ def _(alt, method_pick, mo, ts_resort, ts_season, weekly):
     )
     _layers = [_bars]
     _note = ""
-    _e = _sub[(_sub["method"] == "emos") & _sub["mu"].notna()].copy()
+    _e = _fc[(_fc["method"] == "emos") & _fc["mu"].notna()].copy()
     if len(_e):
+        from scipy.special import ndtr as _ndtr
+
         from snowcast.emos import quantile as _q
 
-        _e["q10"] = _q(_e["mu"].to_numpy(), _e["sigma"].to_numpy(), 0.1)
-        _e["q90"] = _q(_e["mu"].to_numpy(), _e["sigma"].to_numpy(), 0.9)
+        _mu, _sd = _e["mu"].to_numpy(), _e["sigma"].to_numpy()
+        _e["q10"] = _q(_mu, _sd, 0.1)
+        _e["q90"] = _q(_mu, _sd, 0.9)
+        # The forecast puts a lump of probability at exactly zero. When the 10% point is 0,
+        # the band [0, q90] holds that lump too, so it promises 90%, not 80%.
+        _promised = (_ndtr((_e["q90"] - _mu) / _sd)
+                     - (_e["q10"] > 0) * _ndtr((_e["q10"] - _mu) / _sd)).mean()
         _layers.append(
             alt.Chart(_e)
             .mark_area(color="#e45756", opacity=0.18, interpolate="monotone")
@@ -166,7 +173,9 @@ def _(alt, method_pick, mo, ts_resort, ts_season, weekly):
         )
         _inside = ((_e["obs"] >= _e["q10"]) & (_e["obs"] <= _e["q90"])).mean()
         _note = (f"Shaded band: EMOS 10–90% range. The observed total fell inside it in "
-                 f"{_inside:.0%} of {len(_e)} weeks here (about 80% expected if calibrated).")
+                 f"{_inside:.0%} of {len(_e)} weeks here. A calibrated forecast would catch "
+                 f"{_promised:.0%}: above 80% because, when a dry week is possible, the band "
+                 f"starts at zero and also holds the chance of no snow.")
     _layers.append(_lines)
     mo.vstack([
         mo.ui.altair_chart(alt.layer(*_layers).properties(width=720, height=320)),
@@ -296,8 +305,13 @@ def _(
     _totals = []
     for _m, _p in _fc.items():
         _ok = _have_obs & _p.notna() & _acc
+        # On observed days the model has no forecast for (before its archive starts, or a
+        # gap), its line takes the observed amount, so the gap between a model's line and
+        # the observed line is only ever the model's own miss on its own days.
+        _inc = _p.where(_ok, _obs.where(_have_obs, 0).fillna(0))
+        _mine = _days >= _p.first_valid_index()
         _lines.append(pd.DataFrame({
-            "date": _days[_acc], "swe": _p.where(_ok, 0)[_acc].cumsum().where(_p[_acc].notna()),
+            "date": _days[_acc & _mine], "swe": _inc[_acc].cumsum()[_mine[_acc]].to_numpy(),
             "series": label(_m),
         }))
         _mt, _ot = _p[_ok].sum(), _obs[_ok].sum()
@@ -310,7 +324,7 @@ def _(
     # Median accumulation over water years 2001-2023 from the climatology station,
     # counted from the same day of the water year as the other totals.
     _c = snotel[(snotel["triplet"] == _r.climatology_triplet)].set_index("date")["swe_new_in"]
-    _c = _c.loc["2000-10-01":"2023-09-30"].fillna(0)
+    _c = _c.sort_index().loc["2000-10-01":"2023-09-30"].fillna(0)
     _wy = _c.index.year + (_c.index.month >= 10)
     _dowy = (_c.index - pd.to_datetime((_wy - 1).astype(str) + "-10-01")).days
     _from = (_first - _start).days
@@ -353,8 +367,10 @@ def _(
     )
     mo.vstack([
         mo.ui.altair_chart(_chart),
-        mo.md(f"Accumulation starts {_first:%b %-d}, the first day with forecasts. Each model is "
-              "compared with the observations on exactly the days it covers."),
+        mo.md(f"Accumulation starts {_first:%b %-d}, the first day with forecasts. On days a "
+              "model has no forecast (before its archive starts, or a gap), its line adds the "
+              "observed amount instead, so a model's distance from the observed line is only its "
+              "own miss. The table compares each model with observations on exactly its days."),
         mo.ui.table(pd.DataFrame(_totals), selection=None),
     ])
     return
