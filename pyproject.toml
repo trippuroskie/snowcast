@@ -1,0 +1,32 @@
+[project]
+name = "snowcast"
+version = "0.1.0"
+description = "Weekly snowfall forecasts for Utah ski resorts, scored against SNOTEL"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.0",
+    "pandas>=2.2",
+    "pyarrow>=17",
+    "requests>=2.32",
+    "tabulate>=0.9",
+]
+
+[project.scripts]
+snowcast = "snowcast.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

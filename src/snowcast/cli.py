@@ -1,0 +1,94 @@
+"""Command line: ingest observations and forecasts, run the backtest, write the report."""
+
+from __future__ import annotations
+
+import argparse
+from datetime import date, timedelta
+
+from . import backtest, openmeteo, report, snotel, store
+from .config import (
+    BACKFILL_START,
+    CLIM_START,
+    FORECAST_VARIABLES,
+    LEADS,
+    MODELS,
+    RESORTS,
+    RESORTS_BY_KEY,
+    data_dir,
+    reports_dir,
+)
+
+
+def _db():
+    return store.connect(data_dir() / "snowcast.sqlite")
+
+
+def _resorts(keys: list[str] | None):
+    return [RESORTS_BY_KEY[k] for k in keys] if keys else list(RESORTS)
+
+
+def ingest_snotel(args: argparse.Namespace) -> None:
+    conn = _db()
+    end = args.end or date.today()
+    triplets = sorted({t for r in _resorts(args.resort) for t in (r.triplet, r.climatology_triplet)})
+    for triplet in triplets:
+        print(f"snotel {triplet} {args.start}..{end}")
+        truth = snotel.derive_truth(snotel.fetch_daily(triplet, args.start, end))
+        rows = truth.reset_index().assign(triplet=triplet)
+        print(f"  {store.upsert(conn, 'snotel_daily', rows)} rows")
+
+
+def ingest_forecasts(args: argparse.Namespace) -> None:
+    conn = _db()
+    end = args.end or date.today() - timedelta(days=1)
+    for resort in _resorts(args.resort):
+        print(f"forecasts {resort.key} {args.start}..{end}")
+        daily = openmeteo.backfill(
+            resort, args.start, end, data_dir() / "cache" / "openmeteo",
+            models=list(MODELS), leads=LEADS, variables=FORECAST_VARIABLES,
+        )
+        print(f"  {store.upsert(conn, 'fcst_daily', daily)} rows")
+
+
+def run_backtest(args: argparse.Namespace) -> None:
+    result = backtest.run(_db())
+    out = reports_dir()
+    result.weekly_scored.to_parquet(data_dir() / "weekly_scored.parquet", index=False)
+    result.daily_scored.to_parquet(data_dir() / "daily_scored.parquet", index=False)
+    path = report.write(result, out)
+    print(f"wrote {path}")
+
+
+def run_all(args: argparse.Namespace) -> None:
+    ingest_snotel(argparse.Namespace(start=CLIM_START, end=None, resort=args.resort))
+    ingest_forecasts(argparse.Namespace(start=BACKFILL_START, end=None, resort=args.resort))
+    run_backtest(args)
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="snowcast", description=__doc__)
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    def add(name, fn, help_, start=None):
+        p = sub.add_parser(name, help=help_)
+        p.set_defaults(fn=fn)
+        p.add_argument("--resort", nargs="*", choices=list(RESORTS_BY_KEY),
+                       help="limit to these resorts (default: all)")
+        if start is not None:
+            p.add_argument("--start", type=date.fromisoformat, default=start)
+            p.add_argument("--end", type=date.fromisoformat, default=None)
+        return p
+
+    add("ingest-snotel", ingest_snotel, "pull SNOTEL readings and derive observed snow",
+        start=CLIM_START)
+    add("ingest-forecasts", ingest_forecasts, "pull archived Open-Meteo forecasts",
+        start=BACKFILL_START)
+    add("backtest", run_backtest, "score the baselines and write reports/baselines.md")
+    add("all", run_all, "ingest everything, then backtest")
+
+    args = parser.parse_args(argv)
+    args.fn(args)
+
+
+if __name__ == "__main__":
+    main()

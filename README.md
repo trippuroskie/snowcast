@@ -1,0 +1,89 @@
+# Snowcast
+
+Weekly snowfall forecasts for five Utah ski resorts, scored honestly against SNOTEL.
+A practice project for deployed ML, scoped in DailyTask DT-599.
+
+> Not an avalanche or official forecast. For safety decisions use
+> [NWS Salt Lake City](https://www.weather.gov/slc/) and the
+> [Utah Avalanche Center](https://utahavalanchecenter.org/).
+
+## Status
+
+**Phase 1 (data + baselines): first results in [`reports/baselines.md`](reports/baselines.md).**
+The code ingests SNOTEL observations and archived Open-Meteo forecasts into SQLite, then scores
+a ladder of baselines. Nothing is deployed. The VPS deploy is Phase 3.
+
+Headline for weekly Friday to Thursday totals, 2024-25 and 2025-26 (228 resort-weeks):
+- **NBM barely beats climatology** (CRPS skill +0.02).
+- **The raw multi-model ensemble beats NBM** (CRPS 0.45 vs 0.64 in of SWE). The bias-corrected
+  mean beats NBM too (0.50). In both cases the 90% interval excludes zero.
+- **The raw models under-forecast.** GFS is low by 0.43 in a week and IFS by 0.56, the biggest
+  misses being at Alta and Snowbird.
+
+| Phase | Scope |
+|---|---|
+| 0 | VPS check (GBrain memory, swap) and private-access decision |
+| **1** | **Data ingest, observed-snow definition, baseline backtest (this repo, runs locally)** |
+| 2 | Model: bias-corrected ensemble, LightGBM / EMOS quantiles, snow-to-liquid ratio |
+| 3 | Deploy to the VPS: systemd timers with memory caps, static site, private access |
+| 4 | Live season: frozen Thursday forecasts, daily scoring |
+
+## Resorts and truth stations
+
+| Resort | SNOTEL station | Note |
+|---|---|---|
+| Alta | Atwater (1308) | record starts 2022; climatology borrows Snowbird's |
+| Snowbird | Snowbird (766) | |
+| Brighton | Brighton (366) | |
+| Solitude | Mill-D North (628) | proxy: same canyon, not on the hill |
+| Park City | Thaynes Canyon (814) | |
+
+**Truth** is new snow-water equivalent (SWE): the day-over-day rise on the snow pillow,
+assigned to the MST day it fell. AWDB daily readings are end-of-day, so day d's new snow is
+reading(d) − reading(d−1). This was checked against the forecasts: NBM day-1 correlation is
+0.84 on this alignment and 0.28 one day off. Gauge precipitation and depth change are kept for QC only.
+Days with sensor spikes are dropped. Gauge/pillow mismatches and warm (possible rain) days
+are flagged.
+
+## Forecast inputs
+
+Point forecasts from the [Open-Meteo Previous Runs API](https://open-meteo.com/en/docs/previous-runs-api)
+at each station's coordinates and elevation, lead days 1 to 7:
+NBM (the baseline to beat), GFS, ECMWF IFS, ECMWF AIFS, GEM and ICON (no day-7 lead).
+Archives start around Jan 2024, and later for some models (see the coverage table in the report).
+
+## Baseline ladder
+
+Each rung has to beat the one before it to be worth shipping:
+
+1. **Climatology:** the SNOTEL distribution for that time of year, water years 2001-2023
+2. **Each raw model**, with NBM as the reference
+3. **Multi-model mean**, plus the raw models as a probabilistic **ensemble**
+4. **Bias-corrected mean:** a per resort × lead-day scaling factor, fit leave-one-season-out
+
+Scores are MAE, bias, CRPS and CRPS skill against climatology and NBM, broken out by resort,
+season and lead day. The weekly case is a Thursday issue for the Friday to Thursday total.
+Differences against NBM come with a 90% bootstrap interval that resamples whole weeks.
+
+## Usage
+
+```sh
+uv sync
+uv run snowcast all          # ingest SNOTEL + forecasts, then backtest
+# or step by step
+uv run snowcast ingest-snotel
+uv run snowcast ingest-forecasts
+uv run snowcast backtest     # writes reports/baselines.md and CSVs
+uv run pytest
+```
+
+Data goes to `./data` (SQLite + Parquet cache, not committed). Override it with
+`SNOWCAST_DATA` and `SNOWCAST_REPORTS`. Settled months of forecasts are cached, so re-runs only
+fetch the last few weeks.
+
+## Data credits
+
+- Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0)
+- ECMWF IFS and AIFS forecasts, © ECMWF, CC BY 4.0
+- NOAA NCEP (GFS, NBM), Environment and Climate Change Canada (GEM) and DWD (ICON)
+- USDA NRCS SNOTEL via the AWDB API
