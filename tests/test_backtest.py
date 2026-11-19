@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from snowcast.backtest import add_methods, clim_sampler, correction_factors, weekly_cases
+from snowcast.backtest import add_methods, bc_col, clim_sampler, correction_factors, weekly_cases
 
 
 def wide_frame(issue="2025-01-09", value=0.1, obs=0.2, leads=range(1, 8), season="2024-25"):
@@ -53,6 +53,19 @@ def test_corrected_mean_is_leave_one_season_out():
     # Factors come from 2023-24 only, so the 2024-25 obs of 99 can't leak in.
     assert (t["corrected_mean"] < t["mean"]).all()
     assert t["mean"].iloc[0] == pytest.approx(2.0)
+
+
+def test_corrected_members_are_kept_for_the_ensemble():
+    train = wide_frame(issue="2024-01-11", value=1.0, obs=0.5, season="2023-24")
+    test = wide_frame(issue="2025-01-09", value=1.0, obs=99.0, season="2024-25")
+    out = add_methods(pd.concat([train, test], ignore_index=True), ["a", "b", "c"])
+    t = out[out["season"] == "2024-25"]
+    for m in ["a", "b", "c"]:
+        # Each member is scaled down by factors fit on 2023-24, where models over-forecast.
+        assert (t[bc_col(m)] < t[m]).all()
+    # The corrected mean is exactly the mean of the corrected members.
+    members = t[[bc_col(m) for m in ["a", "b", "c"]]].mean(axis=1)
+    assert np.allclose(members, t["corrected_mean"])
 
 
 def test_clim_sampler_window_and_wraparound():

@@ -15,6 +15,7 @@ LABELS = {
     "mean": "Multi-model mean",
     "corrected_mean": "Bias-corrected mean",
     "ensemble": "Multi-model ensemble",
+    "corrected_ensemble": "Bias-corrected ensemble",
     "climatology": "Climatology",
 }
 

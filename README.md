@@ -60,6 +60,9 @@ Each rung has to beat the one before it to be worth shipping:
 2. **Each raw model**, with NBM as the reference
 3. **Multi-model mean**, plus the raw models as a probabilistic **ensemble**
 4. **Bias-corrected mean:** a per resort × lead-day scaling factor, fit leave-one-season-out
+5. **Bias-corrected ensemble** (Phase 2): the same corrected models kept as an ensemble instead
+   of averaged. Weekly CRPS 0.413, the best so far. It reliably beats the corrected mean, but its
+   lead over the raw ensemble (−0.038, 90% CI −0.086 to +0.010) is not yet significant.
 
 Scores are MAE, bias, CRPS and CRPS skill against climatology and NBM, broken out by resort,
 season and lead day. The weekly case is a Thursday issue for the Friday to Thursday total.
