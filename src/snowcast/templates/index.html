@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snowcast · Wasatch weekly snow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Public+Sans:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" integrity="sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V" crossorigin="anonymous">
+<style>
+  :root {
+    --night: #0E1F2F; --night2: #16304A; --snow: #F5F8FA; --frost: #E3EBF2; --card: #FBFCFD;
+    --ink: #13293D; --soft: #4A5A6A; --line: #C9D6E1; --blue: #1E6BAA; --blue-l: #8FC3EA;
+    --orange: #B5561A; --band: #C9E0F2; --band2: #8FC3EA;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --snow: #0E1F2F; --frost: #132A40; --card: #16304A; --ink: #EAF1F7; --soft: #B5C7D6;
+      --line: #2C4A66; --blue: #8FC3EA; --orange: #F0A060; --band: #2C4A66; --band2: #4F82AE;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--snow); color: var(--ink);
+         font: 16px/1.5 'Public Sans', Arial, sans-serif; }
+  a { color: var(--blue); }
+  h1, h2, h3 { font-family: 'Oswald', 'Arial Narrow', sans-serif; font-weight: 600; margin: 0; }
+  header { background: #0E1F2F; color: #F5F8FA; padding: 28px 16px 24px; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 0 16px; }
+  header .wrap { padding: 0; }
+  header h1 { font-size: 40px; letter-spacing: 0.5px; }
+  header .sub { color: #BCD0E0; margin: 2px 0 14px; }
+  .issue { display: inline-block; background: #16304A; border: 1px solid #2C4A66; border-radius: 999px;
+           padding: 6px 14px; font-weight: 600; }
+  .disclaimer { font-size: 14px; color: #BCD0E0; margin-top: 14px; }
+  .disclaimer a { color: #8FC3EA; }
+  main section { padding: 32px 0 8px; }
+  .eyebrow { font-size: 13px; font-weight: 700; letter-spacing: 2px; color: var(--blue);
+             text-transform: uppercase; margin: 0 0 4px; }
+  h2 { font-size: 30px; margin-bottom: 12px; }
+  .lead { color: var(--soft); max-width: 760px; margin: 0 0 18px; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 20px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  #map { height: 620px; border-radius: 14px; border: 1px solid var(--line); overflow: hidden; }
+  @media (max-width: 900px) { #map { height: 420px; } }
+  .cards { display: flex; flex-direction: column; gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+          padding: 14px 16px; cursor: pointer; transition: border-color .15s; }
+  .card:hover, .card.active { border-color: var(--blue); }
+  .card-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .card h3 { font-size: 22px; }
+  .station { font-size: 13px; color: var(--soft); }
+  .big { font-family: 'Oswald', sans-serif; font-size: 30px; font-weight: 600; color: var(--blue);
+         white-space: nowrap; }
+  .big small { font-size: 15px; font-family: 'Public Sans', sans-serif; font-weight: 600;
+               color: var(--soft); }
+  .snow { font-size: 14px; color: var(--soft); text-align: right; }
+  .range { position: relative; height: 26px; margin: 10px 0 4px; background: var(--frost);
+           border-radius: 6px; }
+  .range .b80 { position: absolute; top: 0; bottom: 0; background: var(--band); border-radius: 6px; }
+  .range .b50 { position: absolute; top: 4px; bottom: 4px; background: var(--band2); border-radius: 4px; }
+  .range .med { position: absolute; top: -3px; bottom: -3px; width: 3px; background: var(--orange); }
+  .range-labels { display: flex; justify-content: space-between; font-size: 13px; color: var(--soft); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip { font-size: 13px; background: var(--frost); border-radius: 999px; padding: 3px 10px; }
+  .models { font-size: 13px; color: var(--soft); margin-top: 6px; }
+  .legend { font-size: 13px; color: var(--soft); display: flex; flex-wrap: wrap; gap: 14px;
+            align-items: center; margin-top: 4px; }
+  .sw { display: inline-block; width: 18px; height: 10px; border-radius: 3px; vertical-align: middle;
+        margin-right: 4px; }
+  .pin { background: #0E1F2F; color: #F5F8FA; border: 2px solid #F5F8FA; border-radius: 999px;
+         font: 600 13px/1 'Public Sans', sans-serif; display: flex; flex-direction: column;
+         align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,.35);
+         cursor: pointer; text-align: center; }
+  .pin b { font-size: 16px; }
+  .pin .nm { font-size: 11px; font-weight: 700; letter-spacing: .3px; color: #BCD0E0; }
+  .maplibregl-popup-content { font: 14px/1.4 'Public Sans', sans-serif; color: #13293D; }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+  @media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; min-width: 0; overflow: hidden; }
+  .stat { font-family: 'Oswald', sans-serif; font-size: 44px; color: var(--blue); line-height: 1; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--soft); font-weight: 600; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .in { color: var(--blue); font-weight: 600; } .out { color: var(--orange); font-weight: 600; }
+  .scroll { overflow-x: auto; }
+  footer { margin-top: 40px; padding: 24px 0 40px; border-top: 1px solid var(--line);
+           font-size: 13px; color: var(--soft); }
+  .muted { color: var(--soft); font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>Snowcast</h1>
+    <p class="sub">Weekly snow forecast for five Wasatch ski resorts, graded honestly against real snow measurements.</p>
+    <span class="issue" id="issue-line"></span>
+    <p class="disclaimer">Not an avalanche or official forecast. For safety decisions use
+      <a href="https://www.weather.gov/slc/">NWS Salt Lake City</a> and the
+      <a href="https://utahavalanchecenter.org/">Utah Avalanche Center</a>.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section>
+    <p class="eyebrow">This week</p>
+    <h2>How much snow water is coming?</h2>
+    <p class="lead">Each number is the most likely total of new snow, measured as water, at the resort’s
+      snow station for the 7 days. The bar shows the range: 8 weeks in 10 should land inside the light band.
+      Snow depth is a rough conversion; fresh Wasatch snow is usually 10 to 15 inches per inch of water.</p>
+    <div class="grid">
+      <div>
+        <div id="map" role="img" aria-label="Terrain map of the central Wasatch with this week's forecast at each resort's snow station"></div>
+        <div class="legend">
+          <span>Circles sit at each resort’s snow station; size shows the most likely water total.</span>
+        </div>
+      </div>
+      <div class="cards" id="cards"></div>
+    </div>
+    <div class="legend" style="margin-top:10px">
+      <span><span class="sw" style="background:var(--band)"></span>80% range (10–90%)</span>
+      <span><span class="sw" style="background:var(--band2)"></span>middle half</span>
+      <span><span class="sw" style="background:var(--orange); width:4px"></span>most likely</span>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">Track record</p>
+    <h2>How much should you trust this?</h2>
+    <p class="lead">The method was tested by replaying past winters, learning from every other winter and
+      forecasting the one it hadn’t seen. Lower error is better.</p>
+    <div class="two">
+      <div class="panel">
+        <h3 style="font-size:20px; margin-bottom:8px">Average weekly error, past winters</h3>
+        <div id="leaderboard"></div>
+        <p class="muted" id="lb-note"></p>
+      </div>
+      <div class="panel">
+        <h3 style="font-size:20px; margin-bottom:8px">Does the range tell the truth?</h3>
+        <p><span class="stat" id="cal-inside"></span> of weeks landed inside the 80% range.</p>
+        <p class="muted" id="cal-note"></p>
+        <h3 style="font-size:20px; margin:18px 0 8px">Published forecasts</h3>
+        <div class="scroll" id="published"></div>
+      </div>
+    </div>
+    <div class="panel" style="margin-top:24px">
+      <h3 style="font-size:20px; margin-bottom:8px">Latest replayed weeks</h3>
+      <div class="scroll" id="recent"></div>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">How it works</p>
+    <h2>Six weather models, corrected and combined</h2>
+    <p class="lead">Snowcast takes snow forecasts from six weather models (NBM, GFS, ECMWF IFS and AIFS, GEM,
+      ICON), corrects their habits (most forecast too little in the Wasatch), and fits a range of likely
+      outcomes with a method called EMOS. Every Thursday’s forecast is saved unchanged and graded against
+      the SNOTEL station once the week is over. Forecasts are for the station point, not the whole resort:
+      Solitude is graded at Mill-D North, a station in the same canyon.</p>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0) · ECMWF IFS and AIFS © ECMWF, CC BY 4.0 ·
+    NOAA NCEP (GFS, NBM), Environment and Climate Change Canada (GEM), DWD (ICON) ·
+    Snow observations: USDA NRCS SNOTEL · Map: <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS The National Map</a>.
+    <span id="built"></span>
+  </div>
+</footer>
+
+<script type="application/json" id="snowcast-data">__SNOWCAST_DATA__</script>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/vega@5.30.0/build/vega.min.js" integrity="sha384-em7CHpJd+SsMugVFf6TY7AKQcLWMcbPhD84hmNK8o6WFDkK+2uHSUQRVQV1/w827" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/vega-lite@5.21.0/build/vega-lite.min.js" integrity="sha384-GhkD6ks9/zgY1m5EFOUZWz/vMVMUFF/92DL61RZc+B42J8osL+jNufKv68bNHHZ2" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/vega-embed@6.26.0/build/vega-embed.min.js" integrity="sha384-TqXb8su49m5OnEpKGO8m+VrgHesrUxyP22HgpXi4hnh1Hm43dXroiSYemNf5D8lv" crossorigin="anonymous"></script>
+<script>
+const D = JSON.parse(document.getElementById('snowcast-data').textContent);
+const F = D.forecast;
+const fmtDay = s => new Date(s + 'T12:00:00').toLocaleDateString('en-US',
+  { weekday: 'short', month: 'short', day: 'numeric' });
+const pct = x => Math.round(x * 100) + '%';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+document.getElementById('issue-line').textContent =
+  `Issued ${fmtDay(F.issued)} · for ${fmtDay(F.week_start)} – ${fmtDay(F.week_end)}`;
+document.getElementById('built').textContent = ` Page built ${D.built}.`;
+
+// ---------- cards
+const ok = F.resorts.filter(r => r.ok);
+const scaleMax = Math.max(1, ...ok.map(r => r.q90)) * 1.1;
+const x = v => Math.min(100, (v / scaleMax) * 100);
+const cards = document.getElementById('cards');
+F.resorts.forEach(r => {
+  const el = document.createElement('div');
+  el.className = 'card';
+  el.dataset.resort = r.resort;
+  const where = r.proxy ? `graded at ${esc(r.station)} (same canyon)` : `${esc(r.station)} station`;
+  if (!r.ok) {
+    el.innerHTML = `<div class="card-top"><div><h3>${esc(r.name)}</h3><div class="station">${where}</div></div></div>
+      <p class="muted">${esc(r.reason)}</p>`;
+  } else {
+    const models = Object.values(r.models_in).filter(v => v !== null);
+    el.innerHTML = `
+      <div class="card-top">
+        <div><h3>${esc(r.name)}</h3><div class="station">${where} · ${r.elev_ft.toLocaleString()} ft</div></div>
+        <div><div class="big">${r.q50.toFixed(1)} <small>in. water</small></div>
+          <div class="snow">≈ ${r.snow_in[0]}–${r.snow_in[1]} in. of snow</div></div>
+      </div>
+      <div class="range" role="img" aria-label="80% range ${r.q10.toFixed(1)} to ${r.q90.toFixed(1)} inches of water, most likely ${r.q50.toFixed(1)}">
+        <div class="b80" style="left:${x(r.q10)}%; width:${Math.max(1, x(r.q90) - x(r.q10))}%"></div>
+        <div class="b50" style="left:${x(r.q25)}%; width:${Math.max(1, x(r.q75) - x(r.q25))}%"></div>
+        <div class="med" style="left:calc(${x(r.q50)}% - 1px)"></div>
+      </div>
+      <div class="range-labels"><span>${r.q10.toFixed(1)} in.</span><span>80% range</span><span>${r.q90.toFixed(1)} in.</span></div>
+      <div class="chips">
+        <span class="chip">Some snow: ${pct(r.p_over_0_1)}</span>
+        <span class="chip">1+ in. water: ${pct(r.p_over_1)}</span>
+        <span class="chip">2+ in. water: ${pct(r.p_over_2)}</span>
+      </div>
+      <div class="models">Raw models said ${Math.min(...models).toFixed(1)}–${Math.max(...models).toFixed(1)} in. before correction.</div>`;
+  }
+  el.addEventListener('click', () => focusResort(r.resort));
+  cards.appendChild(el);
+});
+
+// ---------- map: USGS shaded relief under USGS topo, public domain
+const usgs = name => `https://basemap.nationalmap.gov/arcgis/rest/services/${name}/MapServer/tile/{z}/{y}/{x}`;
+const map = new maplibregl.Map({
+  container: 'map',
+  style: {
+    version: 8,
+    sources: {
+      relief: { type: 'raster', tiles: [usgs('USGSShadedReliefOnly')], tileSize: 256, maxzoom: 16,
+                attribution: 'USGS The National Map' },
+      topo: { type: 'raster', tiles: [usgs('USGSTopo')], tileSize: 256, maxzoom: 16 },
+    },
+    layers: [
+      { id: 'relief', type: 'raster', source: 'relief' },
+      { id: 'topo', type: 'raster', source: 'topo', paint: { 'raster-opacity': 0.55 } },
+    ],
+  },
+  bounds: [[-111.72, 40.53], [-111.47, 40.69]],
+  fitBoundsOptions: { padding: 40 },
+  cooperativeGestures: true,
+});
+map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-left');
+
+const markers = {};
+F.resorts.forEach(r => {
+  const size = r.ok ? 62 + 40 * Math.min(1, r.q50 / scaleMax) : 58;
+  const el = document.createElement('div');
+  el.className = 'pin';
+  el.style.width = el.style.height = size + 'px';
+  el.innerHTML = `<span class="nm">${esc(r.name)}</span>` + (r.ok ? `<b>${r.q50.toFixed(1)}</b><span>in.</span>` : '<span>–</span>');
+  el.title = r.name;
+  const popup = new maplibregl.Popup({ offset: size / 2 + 4 }).setHTML(r.ok
+    ? `<b>${esc(r.name)}</b> · ${esc(r.station)} station<br>Most likely ${r.q50.toFixed(1)} in. of water
+       (≈ ${r.snow_in[0]}–${r.snow_in[1]} in. of snow)<br>80% range ${r.q10.toFixed(1)}–${r.q90.toFixed(1)} in.`
+    : `<b>${esc(r.name)}</b><br>${esc(r.reason)}`);
+  markers[r.resort] = new maplibregl.Marker({ element: el }).setLngLat([r.lon, r.lat]).setPopup(popup).addTo(map);
+  el.addEventListener('click', () => highlight(r.resort));
+});
+
+function highlight(key) {
+  document.querySelectorAll('.card').forEach(c => c.classList.toggle('active', c.dataset.resort === key));
+}
+function focusResort(key) {
+  highlight(key);
+  const m = markers[key];
+  map.easeTo({ center: m.getLngLat(), zoom: 12.5 });
+  if (!m.getPopup().isOpen()) m.togglePopup();
+}
+
+// ---------- track record
+const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+const lb = D.leaderboard;
+vegaEmbed('#leaderboard', {
+  $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
+  width: Math.max(120, document.getElementById('leaderboard').clientWidth - 150), height: lb.length * 26,
+  background: 'transparent',
+  data: { values: lb },
+  mark: { type: 'bar', cornerRadiusEnd: 3 },
+  encoding: {
+    y: { field: 'method', type: 'nominal', sort: null, title: null },
+    x: { field: 'crps', type: 'quantitative', title: 'Average error per week (CRPS, inches of water)' },
+    color: { condition: { test: "datum.key === 'emos'", value: dark ? '#8FC3EA' : '#1E6BAA' },
+             value: dark ? '#4F6B85' : '#C9D6E1' },
+    tooltip: [{ field: 'method' }, { field: 'crps', format: '.3f' }, { field: 'n', title: 'resort-weeks' }],
+  },
+  config: { axis: { labelColor: dark ? '#B5C7D6' : '#4A5A6A', titleColor: dark ? '#B5C7D6' : '#4A5A6A',
+                    gridColor: dark ? '#2C4A66' : '#E3EBF2', labelFontSize: 12, labelLimit: 140 }, view: { stroke: null } },
+}, { actions: false });
+const nbm = lb.find(r => r.key === 'ncep_nbm_conus'), em = lb.find(r => r.key === 'emos');
+document.getElementById('lb-note').textContent = nbm && em
+  ? `EMOS, the method used here, had ${pct(1 - em.crps / nbm.crps)} less error than the National Weather Service’s NBM over ${em.n} resort-weeks.`
+  : '';
+const C = D.calibration;
+document.getElementById('cal-inside').textContent = pct(C.inside);
+document.getElementById('cal-note').textContent =
+  `Over ${C.weeks} replayed resort-weeks. The forecasts promised ${pct(C.promised)}: a bit more than 80% because, ` +
+  `when a dry week is possible, the range starts at zero and also covers “no snow”.`;
+
+function table(rows, el, empty) {
+  const target = document.getElementById(el);
+  if (!rows.length) { target.innerHTML = `<p class="muted">${empty}</p>`; return; }
+  target.innerHTML = `<table><thead><tr><th>Issued</th><th>Resort</th><th class="num">Most likely</th>
+    <th class="num">80% range</th><th class="num">Fell</th><th>In range?</th></tr></thead><tbody>${
+    rows.map(r => {
+      const inside = r.obs >= r.q10 && r.obs <= r.q90;
+      return `<tr><td>${fmtDay(r.issue)}</td><td>${esc(r.resort)}</td><td class="num">${r.q50.toFixed(2)}</td>
+        <td class="num">${r.q10.toFixed(2)}–${r.q90.toFixed(2)}</td><td class="num">${r.obs.toFixed(2)}</td>
+        <td class="${inside ? 'in' : 'out'}">${inside ? 'Yes' : 'No'}</td></tr>`;
+    }).join('')}</tbody></table>`;
+}
+table(D.published, 'published',
+  'None graded yet. The first published forecast is graded once its week ends and all 7 days of station data are in.');
+table(D.recent, 'recent', 'No replayed weeks available.');
+</script>
+</body>
+</html>

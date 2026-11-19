@@ -1,0 +1,207 @@
+{
+  "issued": "2026-11-19",
+  "week_start": "2026-11-20",
+  "week_end": "2026-11-26",
+  "made_at": "2026-11-19T14:24:46+00:00",
+  "method": "emos",
+  "units": "inches of snow water equivalent (SWE)",
+  "emos": {
+    "a": -0.10561835946799263,
+    "b": {
+      "alta": 1.9041963375938906,
+      "brighton": 1.193612063294664,
+      "park_city": 1.051618008443184,
+      "snowbird": 1.7271730846701125,
+      "solitude": 1.1922769005498057
+    },
+    "c": 0.0814788590743717,
+    "d": 1.4207227377537466,
+    "e": 0.43088922151882536
+  },
+  "slr_range": [
+    10,
+    15
+  ],
+  "resorts": [
+    {
+      "resort": "alta",
+      "name": "Alta",
+      "station": "Atwater",
+      "proxy": false,
+      "lat": 40.59124,
+      "lon": -111.63775,
+      "elev_ft": 8750,
+      "models_in": {
+        "ncep_nbm_conus": 1.32,
+        "gfs_seamless": 0.55,
+        "ecmwf_ifs025": 0.79,
+        "ecmwf_aifs025_single": 0.78,
+        "gem_seamless": 1.37,
+        "icon_seamless": null
+      },
+      "ok": true,
+      "mu": 1.7313,
+      "sigma": 0.633,
+      "ens_mean": 0.96,
+      "ens_min": 0.55,
+      "ens_max": 1.37,
+      "q10": 0.92,
+      "q25": 1.3,
+      "q50": 1.73,
+      "q75": 2.16,
+      "q90": 2.54,
+      "p_over_0_1": 0.995,
+      "p_over_0_5": 0.974,
+      "p_over_1": 0.876,
+      "p_over_2": 0.336,
+      "snow_in": [
+        17,
+        26
+      ]
+    },
+    {
+      "resort": "snowbird",
+      "name": "Snowbird",
+      "station": "Snowbird",
+      "proxy": false,
+      "lat": 40.56914,
+      "lon": -111.65852,
+      "elev_ft": 9170,
+      "models_in": {
+        "ncep_nbm_conus": 1.32,
+        "gfs_seamless": 0.76,
+        "ecmwf_ifs025": 0.79,
+        "ecmwf_aifs025_single": 0.78,
+        "gem_seamless": 1.02,
+        "icon_seamless": null
+      },
+      "ok": true,
+      "mu": 1.5088,
+      "sigma": 0.5247,
+      "ens_mean": 0.93,
+      "ens_min": 0.76,
+      "ens_max": 1.32,
+      "q10": 0.84,
+      "q25": 1.15,
+      "q50": 1.51,
+      "q75": 1.86,
+      "q90": 2.18,
+      "p_over_0_1": 0.996,
+      "p_over_0_5": 0.973,
+      "p_over_1": 0.834,
+      "p_over_2": 0.175,
+      "snow_in": [
+        15,
+        23
+      ]
+    },
+    {
+      "resort": "brighton",
+      "name": "Brighton",
+      "station": "Brighton",
+      "proxy": false,
+      "lat": 40.59936,
+      "lon": -111.58167,
+      "elev_ft": 8790,
+      "models_in": {
+        "ncep_nbm_conus": 1.28,
+        "gfs_seamless": 0.47,
+        "ecmwf_ifs025": 1.86,
+        "ecmwf_aifs025_single": 0.83,
+        "gem_seamless": 1.37,
+        "icon_seamless": null
+      },
+      "ok": true,
+      "mu": 1.2816,
+      "sigma": 0.8251,
+      "ens_mean": 1.16,
+      "ens_min": 0.47,
+      "ens_max": 1.86,
+      "q10": 0.22,
+      "q25": 0.73,
+      "q50": 1.28,
+      "q75": 1.84,
+      "q90": 2.34,
+      "p_over_0_1": 0.924,
+      "p_over_0_5": 0.828,
+      "p_over_1": 0.634,
+      "p_over_2": 0.192,
+      "snow_in": [
+        13,
+        19
+      ]
+    },
+    {
+      "resort": "solitude",
+      "name": "Solitude",
+      "station": "Mill-D North",
+      "proxy": true,
+      "lat": 40.65883,
+      "lon": -111.63683,
+      "elev_ft": 8940,
+      "models_in": {
+        "ncep_nbm_conus": 1.07,
+        "gfs_seamless": 0.51,
+        "ecmwf_ifs025": 0.68,
+        "ecmwf_aifs025_single": 0.83,
+        "gem_seamless": 1.37,
+        "icon_seamless": null
+      },
+      "ok": true,
+      "mu": 0.9574,
+      "sigma": 0.6005,
+      "ens_mean": 0.89,
+      "ens_min": 0.51,
+      "ens_max": 1.37,
+      "q10": 0.19,
+      "q25": 0.55,
+      "q50": 0.96,
+      "q75": 1.36,
+      "q90": 1.73,
+      "p_over_0_1": 0.923,
+      "p_over_0_5": 0.777,
+      "p_over_1": 0.472,
+      "p_over_2": 0.041,
+      "snow_in": [
+        10,
+        14
+      ]
+    },
+    {
+      "resort": "park_city",
+      "name": "Park City",
+      "station": "Thaynes Canyon",
+      "proxy": false,
+      "lat": 40.6235,
+      "lon": -111.53322,
+      "elev_ft": 9260,
+      "models_in": {
+        "ncep_nbm_conus": 0.99,
+        "gfs_seamless": 0.44,
+        "ecmwf_ifs025": 1.86,
+        "ecmwf_aifs025_single": 0.83,
+        "gem_seamless": 1.37,
+        "icon_seamless": null
+      },
+      "ok": true,
+      "mu": 1.0495,
+      "sigma": 0.8265,
+      "ens_mean": 1.1,
+      "ens_min": 0.44,
+      "ens_max": 1.86,
+      "q10": 0.0,
+      "q25": 0.49,
+      "q50": 1.05,
+      "q75": 1.61,
+      "q90": 2.11,
+      "p_over_0_1": 0.875,
+      "p_over_0_5": 0.747,
+      "p_over_1": 0.524,
+      "p_over_2": 0.125,
+      "snow_in": [
+        10,
+        16
+      ]
+    }
+  ]
+}

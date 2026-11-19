@@ -31,7 +31,8 @@ def test_lgbm_cases_are_leave_one_season_out():
     before = ml.lgbm_cases(w, targets, keep).set_index(["season", "resort", "issue"]).sort_index()
     poisoned = w.copy()
     poisoned.loc[poisoned.season == "2024-25", "obs"] = 99.0
-    after = ml.lgbm_cases(poisoned, poisoned[keep], keep).set_index(["season", "resort", "issue"]).sort_index()
+    after = (ml.lgbm_cases(poisoned, poisoned[keep], keep)
+             .set_index(["season", "resort", "issue"]).sort_index())
     # 2024-25's quantiles come from the other seasons only, so its own obs can't move them.
     assert np.allclose(before.loc["2024-25", ["q10", "q90"]], after.loc["2024-25", ["q10", "q90"]])
     assert not np.allclose(before.loc["2023-24", "q90"], after.loc["2023-24", "q90"])
