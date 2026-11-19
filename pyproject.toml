@@ -5,6 +5,7 @@ description = "Weekly snowfall forecasts for Utah ski resorts, scored against SN
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "lightgbm>=4.7.0",
     "numpy>=2.0",
     "pandas>=2.2",
     "pyarrow>=17",

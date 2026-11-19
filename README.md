@@ -73,6 +73,21 @@ Each rung has to beat the one before it to be worth shipping:
    then the band also holds the whole chance of no snow.) The raw ensemble's member range
    catches only 58%. On the two full seasons alone (223 resort-weeks), EMOS scores 0.378 against
    the raw ensemble's 0.461.
+7. **LightGBM quantile regression** (Phase 2, weekly only, the machine-learning challenger):
+   gradient-boosted trees predict 20 quantiles of the week's total from the ensemble mean,
+   spread and resort. They learn the ensemble's error rather than the total (trees can't
+   extrapolate to storms bigger than any in training), and they train on weeks from every
+   issue day, about 7x more than Thursdays alone. Weekly CRPS 0.391: second best, but it
+   does **not** beat EMOS (+0.021, 90% CI −0.004 to +0.047), and its 10–90% band catches only
+   74% of outcomes, so it is overconfident. EMOS stays the method to ship. Without the two
+   tricks above it was far worse (0.71 trained on Thursdays only). Adding single-model
+   totals, temperature, day of season and climatology as features made it worse, not better.
+   A few tree settings were tried on this same backtest, so if anything its score is
+   flattered.
+
+Also tested and not adopted: a separate EMOS spread for each resort. It improved
+calibration a little at Alta and Snowbird but left CRPS unchanged (0.371 vs 0.370), so it
+doesn't earn its extra parameters yet.
 
 Scores are MAE, bias, CRPS and CRPS skill against climatology and NBM, broken out by resort,
 season and lead day. The weekly case is a Thursday issue for the Friday to Thursday total.
