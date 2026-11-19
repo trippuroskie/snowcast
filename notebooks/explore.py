@@ -50,7 +50,8 @@ def _(mo, weekly):
     season_pick = mo.ui.multiselect(seasons, value=[s for s in seasons if s != "2026-27"], label="Seasons")
     method_pick = mo.ui.multiselect(
         methods,
-        value=["NBM", "EMOS (censored normal)", "Bias-corrected ensemble", "Multi-model ensemble", "Climatology"],
+        value=["NBM", "EMOS (censored normal)", "LightGBM quantiles", "Bias-corrected ensemble",
+               "Multi-model ensemble", "Climatology"],
         label="Methods",
     )
     mo.hstack([resort_pick, season_pick, method_pick], justify="start")

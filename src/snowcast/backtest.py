@@ -23,7 +23,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from . import emos, store
+from . import emos, ml, store
 from .config import (
     BASELINE_MODEL,
     CLIM_END,
@@ -300,6 +300,13 @@ def run(conn: sqlite3.Connection) -> BacktestResult:
         weekly, WEEKLY_CASE, models,
         clim_sampler(clim, 7, CLIM_WEEKLY_HALF_WINDOW), clim_date_col="start", with_emos=True,
     )
+    # The ML challenger trains on weeks from every issue day but is scored on the same
+    # Thursday cases as the other methods (the ensemble's rows define that sample).
+    keep = [*WEEKLY_CASE, "season", "obs"]
+    targets = weekly_scored.loc[weekly_scored["method"] == "ensemble", keep]
+    weekly_scored = pd.concat(
+        [weekly_scored, ml.lgbm_cases(ml.all_issue_weeks(wide, models), targets, keep)],
+        ignore_index=True)
 
     vs_nbm = []
     for method in weekly_scored["method"].unique():
