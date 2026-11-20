@@ -12,7 +12,7 @@ export function Kpi({ label, value, unit, note, icon }: {
           <span className="text-muted-foreground/70 [&_svg]:size-4">{icon}</span>
         </div>
         <div className="flex items-baseline gap-1.5">
-          <span className="font-mono text-2xl font-semibold tracking-tight tabular">{value}</span>
+          <span className="text-2xl font-semibold tracking-tight tabular-nums">{value}</span>
           {unit && <span className="text-sm text-muted-foreground">{unit}</span>}
         </div>
         {note && <div className="text-xs leading-snug text-muted-foreground">{note}</div>}

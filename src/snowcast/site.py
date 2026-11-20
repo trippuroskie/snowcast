@@ -106,6 +106,7 @@ def published_record(conn: sqlite3.Connection, forecast_dir: Path, today: date) 
 
 
 MIN_NORMAL_YEARS = 10  # fewer complete winters than this and the "normal" band is not drawn
+NORMAL_YEARS = 20  # the normal is the most recent 20 complete winters
 
 
 def _water_year(d: pd.Series) -> pd.Series:
@@ -130,7 +131,7 @@ def snowpack(conn: sqlite3.Connection, today: date) -> dict:
         swe = df.pivot(index="day", columns="wy", values="wteq").reindex(range(366))
         depth = df.pivot(index="day", columns="wy", values="snwd").reindex(range(366))
         years = [int(y) for y in swe.columns if swe[y].notna().sum() >= 30]
-        complete = [y for y in years if y < current and swe[y].notna().sum() >= 300]
+        complete = [y for y in years if y < current and swe[y].notna().sum() >= 300][-NORMAL_YEARS:]
         normals = None
         if len(complete) >= MIN_NORMAL_YEARS:
             past = swe[complete]
