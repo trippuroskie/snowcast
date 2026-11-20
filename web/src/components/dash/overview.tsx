@@ -1,0 +1,248 @@
+import { useMemo, useState, type ReactNode } from "react"
+import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, XAxis, YAxis } from "recharts"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { fmtDay, fmtShort, pct } from "@/lib/format"
+import { cn } from "@/lib/utils"
+import { isOk, type Payload, type Resort, type StationPack } from "@/types"
+import { ResortGrid } from "./resort-grid"
+
+const SEASON_DAYS = 304 // Oct 1 to Jul 31
+const MONTH_TICKS = [0, 31, 61, 92, 123, 151, 182, 212, 243, 273]
+
+const wyLabel = (y: number) => `${y - 1}-${String(y).slice(2)}`
+const dayDate = (day: number) => new Date(2000, 9, 1 + day)
+const fmtSeasonDay = (day: number) => dayDate(day).toLocaleDateString("en-US", { month: "short", day: "numeric" })
+const at = (s: (number | null)[] | undefined, day: number) => s?.[day] ?? null
+
+/** Day of the water year (Oct 1 = 0) for an ISO date. */
+function seasonDay(iso: string, wy: number) {
+  const [y, m, d] = iso.split("-").map(Number)
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(wy - 1, 9, 1)) / 86_400_000)
+}
+
+type Zoom = "season" | "now"
+
+export function Overview({ d, resort, onResort }: { d: Payload; resort: string; onResort: (k: string) => void }) {
+  const F = d.forecast
+  const cur = d.snowpack.current
+  const pack = d.snowpack.resorts[resort]
+  const fc = F.resorts.find((r) => r.resort === resort)
+
+  return (
+    <div className="grid gap-4">
+      <ToggleGroup type="single" variant="outline" value={resort} onValueChange={(v) => v && onResort(v)}
+                   className="flex-wrap justify-start" aria-label="Resort">
+        {F.resorts.map((r) => (
+          <ToggleGroupItem key={r.resort} value={r.resort} className="px-4">{r.name}</ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+
+      <Stats d={d} pack={pack} fc={fc} />
+      <SeasonChart d={d} pack={pack} fc={fc} />
+      <Card className="gap-2 pb-2">
+        <CardHeader>
+          <CardTitle>All resorts</CardTitle>
+          <CardDescription>Snow water at each station. This week: most likely new water for the forecast week and the 80% range.</CardDescription>
+        </CardHeader>
+        <CardContent className="px-2 sm:px-4"><ResortGrid d={d} selected={resort} onSelect={onResort} /></CardContent>
+      </Card>
+
+      <p className="text-xs text-muted-foreground">
+        Snowpack is snow water at each resort's SNOTEL station ({wyLabel(cur)} season). The forecast is the
+        frozen Snowcast forecast issued {fmtDay(F.issued)} for {fmtDay(F.week_start)} – {fmtDay(F.week_end)};
+        a new one is issued every Thursday.
+      </p>
+    </div>
+  )
+}
+
+function Stats({ d, pack, fc }: { d: Payload; pack: StationPack; fc?: Resort }) {
+  const now = pack.now
+  const last = now ? at(pack.swe[String(d.snowpack.current - 1)], now.day) : null
+  const diff = now && last !== null ? now.swe - last : null
+  const N = pack.normals
+  const items = [
+    {
+      label: `Snowpack${now ? `, ${fmtShort(now.date)}` : ""}`,
+      value: now ? now.swe.toFixed(1) : "–", unit: now ? "in" : undefined,
+      note: now?.depth != null ? `Snow water · ${now.depth} in of snow on the ground` : "Snow water on the pillow",
+    },
+    {
+      label: "Share of median",
+      value: now?.pct_median != null ? pct(now.pct_median) : "–", unit: undefined,
+      note: N ? `${N.first - 1}–${String(N.last).slice(2)} median for this date` : "Station record too short",
+    },
+    {
+      label: "vs last winter",
+      value: diff === null ? "–" : `${diff >= 0 ? "+" : "−"}${Math.abs(diff).toFixed(1)}`, unit: diff === null ? undefined : "in",
+      note: last !== null ? `${last.toFixed(1)} in on this date in ${wyLabel(d.snowpack.current - 1)}` : "No reading last winter",
+    },
+    {
+      label: `Forecast ${fmtShort(d.forecast.week_start)}–${fmtShort(d.forecast.week_end)}`,
+      value: fc && isOk(fc) ? fc.q50.toFixed(1) : "–", unit: fc && isOk(fc) ? "in" : undefined,
+      note: fc && isOk(fc) ? `New water, likely ${fc.q10.toFixed(1)}–${fc.q90.toFixed(1)} in (about ${fc.snow_in[0]}–${fc.snow_in[1]} in of snow)`
+        : fc?.reason ?? "No forecast",
+    },
+  ]
+  return (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {items.map((k, i) => (
+        <Card key={k.label} className={cn("gap-0 py-0", i === 3 && "border-primary/40")}>
+          <CardContent className="flex flex-col gap-1 p-4">
+            <span className="text-xs font-medium text-muted-foreground">{k.label}</span>
+            <span className="flex items-baseline gap-1">
+              <span className="text-3xl font-semibold tracking-tight tabular-nums">{k.value}</span>
+              {k.unit && <span className="text-sm text-muted-foreground">{k.unit}</span>}
+            </span>
+            <span className="text-xs leading-snug text-muted-foreground">{k.note}</span>
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  )
+}
+
+function SeasonChart({ d, pack, fc }: { d: Payload; pack: StationPack; fc?: Resort }) {
+  const [zoom, setZoom] = useState<Zoom>("season")
+  const cur = d.snowpack.current
+  const prev = cur - 1
+  const N = pack.normals
+  const now = pack.now
+  const thisYear = pack.swe[String(cur)]
+  const lastYear = pack.swe[String(prev)]
+
+  // The forecast adds the week's new water (no melt) to the snowpack as it stood when the week
+  // began: the reading on the issue day, or the latest one before it if SNOTEL hadn't reported.
+  // Mid-week, the observed line can then be read against the range without double counting.
+  const proj = useMemo(() => {
+    if (!now || !fc || !isOk(fc) || !thisYear) return null
+    const end = seasonDay(d.forecast.week_end, cur)
+    const issue = seasonDay(d.forecast.week_start, cur) - 1
+    let start = Math.min(issue, now.day)
+    while (start > 0 && thisYear[start] == null) start--
+    const base = thisYear[start]
+    if (base == null || end <= start) return null
+    return { start, end, base, q10: fc.q10, q50: fc.q50, q90: fc.q90 }
+  }, [now, fc, thisYear, d.forecast.week_start, d.forecast.week_end, cur])
+
+  const [lo, hi] = zoom === "season" || !now
+    ? [0, SEASON_DAYS - 1]
+    : [Math.max(0, now.day - 45), Math.min(SEASON_DAYS - 1, (proj?.end ?? now.day) + 21)]
+
+  const data = useMemo(() => {
+    const rows = []
+    for (let day = lo; day <= hi; day++) {
+      const row: Record<string, number | null | [number, number]> = {
+        day,
+        cur: at(thisYear, day),
+        prev: at(lastYear, day),
+        median: at(N?.p50, day),
+        mean: at(N?.mean, day),
+      }
+      if (proj && day >= proj.start && day <= proj.end) {
+        const f = (day - proj.start) / (proj.end - proj.start)
+        row.fc = proj.base + f * proj.q50
+        row.fcBand = [proj.base + f * proj.q10, proj.base + f * proj.q90]
+      }
+      rows.push(row)
+    }
+    return rows
+  }, [lo, hi, thisYear, lastYear, N, proj])
+
+  const config: ChartConfig = {
+    cur: { label: `${wyLabel(cur)} (this winter)`, color: "var(--s1)" },
+    prev: { label: `${wyLabel(prev)} (last winter)`, color: "var(--s2)" },
+    median: { label: "20-yr median", color: "var(--foreground)" },
+    mean: { label: "20-yr mean", color: "var(--muted-foreground)" },
+    fc: { label: "Forecast", color: "var(--s1)" },
+  }
+  const ticks = zoom === "season" ? MONTH_TICKS : undefined
+  const normalLabel = N ? `${N.first - 1}–${String(N.last).slice(2)}` : ""
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{pack.name}: snowpack this winter</CardTitle>
+        <CardDescription>
+          {pack.station} SNOTEL{pack.proxy ? " (proxy for the resort)" : ""}, {pack.elev_ft.toLocaleString()} ft.
+          {N ? ` Median and mean of the ${N.years} winters ${normalLabel}.` : " This station's record is too short for a 20-year normal."}
+        </CardDescription>
+        <CardAction>
+          <ToggleGroup type="single" variant="outline" size="sm" value={zoom} onValueChange={(v) => v && setZoom(v as Zoom)}>
+            <ToggleGroupItem value="season" className="px-3">Season</ToggleGroupItem>
+            <ToggleGroupItem value="now" className="px-3">Zoom to now</ToggleGroupItem>
+          </ToggleGroup>
+        </CardAction>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          <Key swatch={<span className="h-1 w-4 rounded-full bg-[var(--s1)]" />} label={`${wyLabel(cur)} (this winter)`} strong />
+          {proj && <Key swatch={<span className="h-2.5 w-4 rounded-sm border border-dashed border-[var(--s1)] bg-[var(--s1)]/20" />} label="This week's forecast (80% range)" />}
+          {lastYear && <Key swatch={<span className="h-0.5 w-4 rounded-full bg-[var(--s2)]" />} label={`${wyLabel(prev)} (last winter)`} />}
+          {N && <Key swatch={<span className="w-4 border-t-2 border-dotted border-foreground" />} label={`Median ${normalLabel}`} />}
+          {N && <Key swatch={<span className="w-4 border-t-2 border-dashed border-muted-foreground" />} label={`Mean ${normalLabel}`} />}
+        </div>
+        <ChartContainer config={config} className="aspect-auto h-[400px] w-full">
+          <ComposedChart data={data} margin={{ left: -8, right: 16, top: 8, bottom: 0 }}>
+            <CartesianGrid vertical={false} />
+            <XAxis dataKey="day" type="number" domain={[lo, hi]} ticks={ticks}
+                   tickFormatter={(v) => zoom === "season"
+                     ? dayDate(v).toLocaleDateString("en-US", { month: "short" }) : fmtSeasonDay(v)}
+                   tickLine={false} axisLine={false} fontSize={11} minTickGap={24} />
+            <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v) => `${v} in`} />
+            <ChartTooltip cursor={{ stroke: "var(--border)" }} content={({ active, payload }) => {
+              const row = active && payload?.length ? (payload[0].payload as Record<string, number | null | [number, number]>) : null
+              if (!row) return null
+              const band = row.fcBand as [number, number] | undefined
+              return (
+                <div className="grid min-w-[180px] gap-1 rounded-lg border bg-popover px-3 py-2 text-xs shadow-md">
+                  <div className="font-medium">{fmtSeasonDay(row.day as number)}</div>
+                  <TipRow color="var(--s1)" label={wyLabel(cur)} value={row.cur as number | null} />
+                  {typeof row.fc === "number" && (
+                    <TipRow color="var(--s1)" label="Forecast" value={row.fc}
+                            extra={band ? `${band[0].toFixed(1)}–${band[1].toFixed(1)}` : undefined} />
+                  )}
+                  <TipRow color="var(--s2)" label={wyLabel(prev)} value={row.prev as number | null} />
+                  <TipRow color="var(--foreground)" label="Median" value={row.median as number | null} />
+                  <TipRow color="var(--muted-foreground)" label="Mean" value={row.mean as number | null} />
+                </div>
+              )
+            }} />
+            {proj && <Area dataKey="fcBand" stroke="none" fill="var(--s1)" fillOpacity={0.18} isAnimationActive={false} connectNulls={false} />}
+            {N && <Line dataKey="mean" stroke="var(--muted-foreground)" strokeDasharray="6 4" strokeWidth={1.5} dot={false} isAnimationActive={false} />}
+            {N && <Line dataKey="median" stroke="var(--foreground)" strokeDasharray="1.5 3" strokeLinecap="round" strokeWidth={2} dot={false} isAnimationActive={false} />}
+            {lastYear && <Line dataKey="prev" stroke="var(--s2)" strokeWidth={1.75} dot={false} isAnimationActive={false} />}
+            <Line dataKey="cur" stroke="var(--s1)" strokeWidth={3} dot={false} isAnimationActive={false} />
+            {proj && <Line dataKey="fc" stroke="var(--s1)" strokeWidth={2.5} strokeDasharray="4 3" dot={false} isAnimationActive={false} />}
+            {now && <ReferenceLine x={now.day} stroke="var(--muted-foreground)" strokeDasharray="2 3"
+                                   label={{ value: fmtShort(now.date), position: "insideTopRight", fontSize: 11, fill: "var(--muted-foreground)" }} />}
+          </ComposedChart>
+        </ChartContainer>
+      </CardContent>
+    </Card>
+  )
+}
+
+function Key({ swatch, label, strong }: { swatch: ReactNode; label: string; strong?: boolean }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      {swatch}
+      <span className={strong ? "font-medium text-foreground" : ""}>{label}</span>
+    </span>
+  )
+}
+
+function TipRow({ color, label, value, extra }: { color: string; label: string; value: number | null; extra?: string }) {
+  if (value === null || value === undefined) return null
+  return (
+    <div className="flex items-center gap-2">
+      <span className="size-2 rounded-full" style={{ background: color }} />
+      <span className="text-muted-foreground">{label}</span>
+      <span className="ml-auto tabular-nums">
+        {value.toFixed(1)} in{extra && <span className="ml-1 text-muted-foreground">({extra})</span>}
+      </span>
+    </div>
+  )
+}
