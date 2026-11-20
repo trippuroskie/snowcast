@@ -46,7 +46,7 @@ export function Overview({ d, resort, onResort }: { d: Payload; resort: string; 
   return (
     <div className="grid gap-4">
       <ToggleGroup type="single" variant="outline" value={resort} onValueChange={(v) => v && onResort(v)}
-                   className="-mx-4 flex-nowrap justify-start overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0" aria-label="Resort">
+                   className="-mx-4 w-auto flex-nowrap justify-start overflow-x-auto px-4 sm:mx-0 sm:w-fit sm:flex-wrap sm:overflow-visible sm:px-0" aria-label="Resort">
         {F.resorts.map((r) => (
           <ToggleGroupItem key={r.resort} value={r.resort} className="shrink-0 px-3 sm:px-4">{r.name}</ToggleGroupItem>
         ))}
