@@ -56,6 +56,8 @@ export type HistoryRow = {
 
 export type Payload = {
   forecast: Forecast
+  /** Next 7 days from the latest morning's runs; null when none is recent. */
+  outlook: (Forecast & { kind: "outlook" }) | null
   leaderboard: { method: string; key: string; crps: number; n: number }[]
   calibration: { inside: number; promised: number; weeks: number }
   history: HistoryRow[]

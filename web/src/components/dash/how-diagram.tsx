@@ -88,7 +88,7 @@ export function HowDiagram({ d, resort }: { d: Payload; resort: string }) {
           <span>
             <span className="font-medium text-foreground">The loop.</span> Every graded week joins the training data, so
             the correction and the range are refit on all scored weeks before the next Thursday's forecast. Meanwhile the
-            page refreshes every morning with the latest SNOTEL readings.
+            page refreshes every morning with the latest SNOTEL readings and a new outlook for the next 7 days, which the front page shows.
           </span>
         </div>
       </CardContent>

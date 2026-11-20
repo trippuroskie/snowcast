@@ -1,7 +1,7 @@
 name: Update
 
-# Daily: refresh SNOTEL, rebuild the page, deploy it.
-# Thursdays: also issue and freeze the week's forecast, and commit it to the repo.
+# Daily: refresh SNOTEL, save the outlook for the next 7 days, rebuild the page, deploy it.
+# Thursdays: also issue and freeze the week's graded forecast. Both are committed to the repo.
 on:
   schedule:
     - cron: "30 12 * * *"  # 05:30 MST / 06:30 MDT
@@ -54,6 +54,9 @@ jobs:
             fi
           fi
 
+      - name: Daily outlook (next 7 days)
+        run: uv run snowcast outlook
+
       - name: Build page
         run: uv run snowcast site
 
@@ -68,13 +71,16 @@ jobs:
             gh release upload "$STATE_TAG" "snowcast-${{ steps.forecast.outputs.issued }}.sqlite.gz" --clobber
           fi
 
-      - name: Commit frozen forecast
-        if: steps.forecast.outputs.issued != ''
+      - name: Commit forecast and outlook
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add forecasts/
-          git commit -m "Forecast issued ${{ steps.forecast.outputs.issued }}"
+          git add forecasts/ outlooks/
+          if git diff --cached --quiet; then exit 0; fi
+          msg="Outlook $(date +%F)"
+          if [ -n "${{ steps.forecast.outputs.issued }}" ]; then msg="Forecast issued ${{ steps.forecast.outputs.issued }}; $msg"; fi
+          git commit -m "$msg"
+          git pull --rebase
           git push
 
       - name: Deploy to Vercel
