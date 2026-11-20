@@ -29,7 +29,7 @@ function seasonDay(iso: string, wy: number) {
   return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(wy - 1, 9, 1)) / 86_400_000)
 }
 
-type Zoom = "season" | "now"
+type Zoom = "season" | "month" | "week"
 
 export function Overview({ d, resort, onResort }: { d: Payload; resort: string; onResort: (k: string) => void }) {
   const F = d.forecast
@@ -149,9 +149,15 @@ function SeasonChart({ d, pack, src, fc }: { d: Payload; pack: StationPack; src:
     return { start, end, base, q10: fc.q10, q50: fc.q50, q90: fc.q90 }
   }, [now, fc, thisYear, src.week_start, src.week_end, cur])
 
-  const [lo, hi] = zoom === "season" || !now
-    ? [0, SEASON_DAYS - 1]
-    : [Math.max(0, now.day - 45), Math.min(SEASON_DAYS - 1, (proj?.end ?? now.day) + 21)]
+  // Month: six weeks back, three ahead. Week: the forecast week with a few days either side.
+  const [lo, hi] = zoom === "season" || !now ? [0, SEASON_DAYS - 1]
+    : zoom === "month" ? [Math.max(0, now.day - 45), Math.min(SEASON_DAYS - 1, (proj?.end ?? now.day) + 21)]
+    : [Math.max(0, (proj?.start ?? now.day - 7) - 4), Math.min(SEASON_DAYS - 1, (proj?.end ?? now.day + 7) + 2)]
+  const [hover, setHover] = useState<number | null>(null)
+  const onPoint = (e: { isTooltipActive?: boolean; activeTooltipIndex?: unknown }) => {
+    const i = Number(e.activeTooltipIndex)
+    if (e.isTooltipActive && Number.isInteger(i)) setHover(i)
+  }
 
   const data = useMemo(() => {
     const rows = []
@@ -173,6 +179,20 @@ function SeasonChart({ d, pack, src, fc }: { d: Payload; pack: StationPack; src:
     return rows
   }, [lo, hi, thisYear, shown, pack, N, proj])
 
+  // Zoomed to a week the lines sit close together, so fit the y axis to what's visible.
+  const yDomain = useMemo<[number, number] | undefined>(() => {
+    if (zoom !== "week") return undefined
+    const vals = data.flatMap((r) => Object.entries(r).filter(([k]) => k !== "day")
+      .flatMap(([, v]) => (Array.isArray(v) ? v : typeof v === "number" ? [v] : [])))
+    if (!vals.length) return undefined
+    return [Math.max(0, Math.floor(Math.min(...vals) - 0.5)), Math.ceil(Math.max(...vals) + 0.5)]
+  }, [zoom, data])
+
+  // The readout shows the hovered (or tapped) day, else the latest reading.
+  const readout = (hover !== null ? data[hover] : undefined) ?? data.find((r) => r.day === now?.day) ?? data[data.length - 1]
+  // Until a day is picked, the forecast entry shows where the week ends up.
+  const fcEnd = hover === null && proj ? data.find((r) => r.day === proj.end) : undefined
+
   const config: ChartConfig = {
     cur: { label: `${wyLabel(cur)} (this winter)`, color: "var(--s1)" },
     ...Object.fromEntries(shown.map((y) => [`y${y}`, { label: wyLabel(y), color: colorOf(y) }])),
@@ -180,7 +200,10 @@ function SeasonChart({ d, pack, src, fc }: { d: Payload; pack: StationPack; src:
     mean: { label: "20-yr mean", color: "var(--muted-foreground)" },
     fc: { label: "Forecast", color: "var(--s1)" },
   }
-  const ticks = zoom === "season" ? MONTH_TICKS : undefined
+  // Week: a tick every other day, landing on the latest reading.
+  const ticks = zoom === "season" ? MONTH_TICKS
+    : zoom === "week" && now ? Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).filter((x) => (x - now.day) % 2 === 0)
+    : undefined
   const normalLabel = N ? `${N.first - 1}–${String(N.last).slice(2)}` : ""
 
   return (
@@ -198,9 +221,11 @@ function SeasonChart({ d, pack, src, fc }: { d: Payload; pack: StationPack; src:
           </InfoTip>
         </CardTitle>
         <CardAction>
-          <ToggleGroup type="single" variant="outline" size="sm" value={zoom} onValueChange={(v) => v && setZoom(v as Zoom)}>
+          <ToggleGroup type="single" variant="outline" size="sm" value={zoom}
+                       onValueChange={(v) => { if (v) { setZoom(v as Zoom); setHover(null) } }}>
             <ToggleGroupItem value="season" className="px-3">Season</ToggleGroupItem>
-            <ToggleGroupItem value="now" className="px-3">Zoom to now</ToggleGroupItem>
+            <ToggleGroupItem value="month" className="px-3">Month</ToggleGroupItem>
+            <ToggleGroupItem value="week" className="px-3">Week</ToggleGroupItem>
           </ToggleGroup>
         </CardAction>
       </CardHeader>
@@ -213,32 +238,19 @@ function SeasonChart({ d, pack, src, fc }: { d: Payload; pack: StationPack; src:
         </div>
         <WinterPicker years={pickable} picked={picked} prev={prev} topN={topN} colorOf={colorOf}
                       peak={(y) => peakOf(pack.swe[String(y)])} onToggle={toggle} onSet={setPicked} />
-        <ChartContainer config={config} className="aspect-auto h-[400px] w-full">
-          <ComposedChart data={data} margin={{ left: -8, right: 16, top: 8, bottom: 0 }}>
+        {readout && <Readout row={readout} fcRow={fcEnd} cur={cur} shown={shown} colorOf={colorOf} />}
+        <ChartContainer config={config} className="aspect-auto h-[320px] w-full sm:h-[400px]">
+          <ComposedChart data={data} margin={{ left: -8, right: 16, top: 8, bottom: 0 }}
+                         onMouseMove={onPoint} onTouchMove={onPoint} onClick={onPoint} onMouseLeave={() => setHover(null)}>
             <CartesianGrid vertical={false} />
             <XAxis dataKey="day" type="number" domain={[lo, hi]} ticks={ticks}
                    tickFormatter={(v) => zoom === "season"
                      ? dayDate(v).toLocaleDateString("en-US", { month: "short" }) : fmtSeasonDay(v)}
                    tickLine={false} axisLine={false} fontSize={11} minTickGap={24} />
-            <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v) => `${v} in`} />
-            <ChartTooltip cursor={{ stroke: "var(--border)" }} content={({ active, payload }) => {
-              const row = active && payload?.length ? (payload[0].payload as Record<string, number | null | [number, number]>) : null
-              if (!row) return null
-              const band = row.fcBand as [number, number] | undefined
-              return (
-                <div className="grid min-w-[180px] gap-1 rounded-lg border bg-popover px-3 py-2 text-xs shadow-md">
-                  <div className="font-medium">{fmtSeasonDay(row.day as number)}</div>
-                  <TipRow color="var(--s1)" label={wyLabel(cur)} value={row.cur as number | null} />
-                  {typeof row.fc === "number" && (
-                    <TipRow color="var(--s1)" label="Forecast" value={row.fc}
-                            extra={band ? `${band[0].toFixed(1)}–${band[1].toFixed(1)}` : undefined} />
-                  )}
-                  {shown.map((y) => <TipRow key={y} color={colorOf(y)} label={wyLabel(y)} value={row[`y${y}`] as number | null} />)}
-                  <TipRow color="var(--foreground)" label="Median" value={row.median as number | null} />
-                  <TipRow color="var(--muted-foreground)" label="Mean" value={row.mean as number | null} />
-                </div>
-              )
-            }} />
+            <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v) => `${v} in`}
+                   domain={yDomain ?? [0, "auto"]} allowDataOverflow={!!yDomain} />
+            {/* Values go in the readout above the chart, so only the cursor line is drawn here. */}
+            <ChartTooltip cursor={{ stroke: "var(--muted-foreground)", strokeDasharray: "3 3" }} content={() => null} />
             {proj && <Area dataKey="fcBand" stroke="none" fill="var(--s1)" fillOpacity={0.18} isAnimationActive={false} connectNulls={false} />}
             {N && <Line dataKey="mean" stroke="var(--muted-foreground)" strokeDasharray="6 4" strokeWidth={1.5} dot={false} isAnimationActive={false} />}
             {N && <Line dataKey="median" stroke="var(--foreground)" strokeDasharray="1.5 3" strokeLinecap="round" strokeWidth={2} dot={false} isAnimationActive={false} />}
@@ -369,15 +381,41 @@ function Key({ swatch, label, strong }: { swatch: ReactNode; label: string; stro
   )
 }
 
-function TipRow({ color, label, value, extra }: { color: string; label: string; value: number | null; extra?: string }) {
-  if (value === null || value === undefined) return null
+type Row = Record<string, number | null | [number, number]>
+
+/** The values for one day, above the chart rather than over it, so the lines stay visible. */
+function Readout({ row, fcRow, cur, shown, colorOf }: {
+  row: Row; fcRow?: Row; cur: number; shown: number[]; colorOf: (y: number) => string
+}) {
+  const f = fcRow ?? row
+  const band = f.fcBand as [number, number] | undefined
   return (
-    <div className="flex items-center gap-2">
-      <span className="size-2 rounded-full" style={{ background: color }} />
-      <span className="text-muted-foreground">{label}</span>
-      <span className="ml-auto tabular-nums">
-        {value.toFixed(1)} in{extra && <span className="ml-1 text-muted-foreground">({extra})</span>}
-      </span>
+    <div className="flex min-h-12 flex-wrap items-baseline gap-x-3.5 gap-y-1 rounded-lg bg-muted/50 px-3 py-2 text-xs tabular-nums">
+      <span className="w-full font-medium sm:w-auto">{fmtSeasonDay(row.day as number)}</span>
+      <Val color="var(--s1)" label="This winter" value={row.cur as number | null} strong />
+      {typeof f.fc === "number" && (
+        <Val color="var(--s1)" label={fcRow ? `Forecast ${fmtSeasonDay(fcRow.day as number)}` : "Forecast"} value={f.fc} dashed
+             extra={band ? `${band[0].toFixed(1)}–${band[1].toFixed(1)}` : undefined} />
+      )}
+      <Val color="var(--foreground)" label="Median" value={row.median as number | null} />
+      <Val color="var(--muted-foreground)" label="Mean" value={row.mean as number | null} />
+      {shown.filter((y) => y !== cur).map((y) => (
+        <Val key={y} color={colorOf(y)} label={wyLabel(y).replace(/^20/, "")} value={row[`y${y}`] as number | null} />
+      ))}
     </div>
+  )
+}
+
+function Val({ color, label, value, extra, strong, dashed }: {
+  color: string; label: string; value: number | null; extra?: string; strong?: boolean; dashed?: boolean
+}) {
+  return (
+    <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+      <span className={cn("size-2 shrink-0 self-center rounded-full", dashed && "border border-dashed bg-transparent")}
+            style={dashed ? { borderColor: color } : { background: color }} />
+      <span className="text-muted-foreground">{label}</span>
+      <span className={strong ? "font-semibold" : "font-medium"}>{value === null ? "–" : `${value.toFixed(1)} in`}</span>
+      {extra && <span className="text-muted-foreground">({extra})</span>}
+    </span>
   )
 }
