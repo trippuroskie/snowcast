@@ -36,7 +36,11 @@ jobs:
           gh release download "$STATE_TAG" --dir data --pattern 'snowcast.sqlite.gz' --pattern 'weekly_scored.parquet'
           gunzip data/snowcast.sqlite.gz
 
+      # A SNOTEL outage shouldn't stop the forecast or the deploy: carry on with the stored
+      # readings, and fail the run at the end so the outage is still reported.
       - name: Refresh SNOTEL (last 45 days)
+        id: snotel
+        continue-on-error: true
         run: uv run snowcast ingest-snotel --start "$(date -d '45 days ago' +%F)"
 
       - name: Issue forecast (Thursdays)
@@ -92,3 +96,9 @@ jobs:
           # Only the page itself; site/data.json is a copy for local development.
           mkdir -p deploy && cp site/index.html deploy/
           npx --yes vercel@62.2.0 deploy deploy --prod --yes --token "$VERCEL_TOKEN"
+
+      - name: Report a failed SNOTEL refresh
+        if: steps.snotel.outcome == 'failure'
+        run: |
+          echo "::error::SNOTEL refresh failed; the page was deployed with the previous readings."
+          exit 1
