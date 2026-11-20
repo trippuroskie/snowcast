@@ -13,7 +13,8 @@ A practice project for deployed ML, scoped in DailyTask DT-599.
 The code ingests SNOTEL observations and archived Open-Meteo forecasts into SQLite, then scores
 a ladder of baselines. Nothing is deployed. The VPS deploy is Phase 3.
 
-Headline for weekly Friday to Thursday totals, 2024-25 and 2025-26 (228 resort-weeks):
+Headline for weekly Friday to Thursday totals: 228 resort-weeks, from the 2024-25 and 2025-26
+seasons plus the first week of 2026-27 (5 resort-weeks):
 - **NBM barely beats climatology** (CRPS skill +0.02).
 - **The raw multi-model ensemble beats NBM** (CRPS 0.45 vs 0.64 in of SWE). The bias-corrected
   mean beats NBM too (0.50). In both cases the 90% interval excludes zero.
@@ -60,6 +61,44 @@ Each rung has to beat the one before it to be worth shipping:
 2. **Each raw model**, with NBM as the reference
 3. **Multi-model mean**, plus the raw models as a probabilistic **ensemble**
 4. **Bias-corrected mean:** a per resort × lead-day scaling factor, fit leave-one-season-out
+5. **Bias-corrected ensemble** (Phase 2): the same corrected models kept as an ensemble instead
+   of averaged. Weekly CRPS 0.413, the best so far. It reliably beats the corrected mean, but its
+   lead over the raw ensemble (−0.038, 90% CI −0.086 to +0.010) is not yet significant.
+6. **EMOS** (Phase 2, weekly only): a normal distribution censored at zero, fit by minimum
+   CRPS on the raw ensemble mean and spread with a per-resort multiplier, leave-one-season-out.
+   Weekly CRPS 0.370, best at every resort and in both full seasons. It reliably beats the raw
+   ensemble (−0.080, 90% CI −0.153 to −0.011) and NBM (−0.267). Its 10–90% band catches 86.0%
+   of outcomes, and the forecasts themselves put 85.6% of their probability in it, so it is
+   calibrated. (The target is above 80% because in 54% of weeks the 10% point is zero, and
+   then the band also holds the whole chance of no snow.) The raw ensemble's member range
+   catches only 58%. On the two full seasons alone (223 resort-weeks), EMOS scores 0.378 against
+   the raw ensemble's 0.461.
+7. **LightGBM quantile regression** (Phase 2, weekly only, the machine-learning challenger):
+   gradient-boosted trees predict 20 quantiles of the week's total from the ensemble mean,
+   spread and resort. They learn the ensemble's error rather than the total (trees can't
+   extrapolate to storms bigger than any in training), and they train on weeks from every
+   issue day, about 7x more than Thursdays alone. Weekly CRPS 0.391: second best, but it
+   does **not** beat EMOS (+0.021, 90% CI −0.004 to +0.047), and its 10–90% band catches only
+   74% of outcomes, so it is overconfident. EMOS stays the method to ship. Without the two
+   tricks above it was far worse (0.71 trained on Thursdays only). Adding single-model
+   totals, temperature, day of season and climatology as features made it worse, not better.
+   A few tree settings were tried on this same backtest, so if anything its score is
+   flattered.
+
+Also tested and not adopted: a separate EMOS spread for each resort. It improved
+calibration a little at Alta and Snowbird but left CRPS unchanged (0.371 vs 0.370), so it
+doesn't earn its extra parameters yet.
+
+Also tested and not adopted yet: **storm wind direction** ([`experiments/`](experiments/)).
+Research from the University of Utah ([`docs/forecasting-challenges.md`](docs/forecasting-challenges.md))
+says wind direction decides which canyon gets the most snow. The archive has no past
+ridge-top wind forecasts, so the test used ECMWF IFS 100 m winds, weighted by forecast
+precipitation and averaged over the five resorts into one flow direction per week. EMOS's
+per-resort multiplier was then scaled by how northwesterly that flow was. The signal points the
+way the research predicts: the fitted northwest boost is largest at Snowbird and Alta and
+smallest at Brighton, in every season held out. CRPS improved to 0.352, but the gain over EMOS
+(−0.018, 90% CI −0.055 to +0.015) is not yet reliable. One shared wind parameter gave −0.013
+(CI −0.047 to +0.017). Worth re-testing once a live season adds data.
 
 Scores are MAE, bias, CRPS and CRPS skill against climatology and NBM, broken out by resort,
 season and lead day. The weekly case is a Thursday issue for the Friday to Thursday total.
@@ -75,11 +114,60 @@ uv run snowcast ingest-snotel
 uv run snowcast ingest-forecasts
 uv run snowcast backtest     # writes reports/baselines.md and CSVs
 uv run pytest
+
+# this week's forecast and the web page
+uv run snowcast forecast     # Thursday: freeze this week's EMOS forecast to forecasts/YYYY-MM-DD.json
+uv run snowcast site         # build site/index.html (static; terrain map, dashboard, track record)
+
+# changing the page itself (React + Tailwind + shadcn/ui, in web/)
+pnpm --dir web install
+pnpm --dir web dev           # live preview against site/data.json from the last `snowcast site`
+pnpm --dir web build         # rebuilds src/snowcast/templates/index.html (committed)
 ```
+
+**Forecasts are frozen.** `snowcast forecast` takes each model's latest run for the coming Friday
+to Thursday, fits EMOS on every scored week, and writes one JSON per Thursday into `forecasts/`
+(committed), including each model's daily values for the snowpack chart. It refuses to overwrite a published week (`--force` only for fixing a mistake before
+publishing), so the live season is graded against what was actually shown. The page grades each
+frozen forecast against SNOTEL once its week is over and all 7 days are in.
+
+**The web page** is one static HTML file with its data embedded, so it can be served from
+anywhere or opened from disk. It is a small dashboard with four tabs: this week (KPIs, terrain
+map, resort table, per-resort detail), snowpack (the station's snowpack with each model's raw
+projection for the week, a model comparison table with CSV download, and this winter against
+past winters with the 2001-2026 normal range), track record (every method replayed, Snowcast vs NBM by
+resort, a week-by-week replay, forecast vs observed) and how it works. The front end lives in
+`web/` (Vite, React, Tailwind, shadcn/ui, Recharts, MapLibre) and builds into one file that is
+committed as the Python template, so the server only needs Python, not Node. The terrain map
+uses USGS shaded relief and topo tiles (public domain); they are the only thing the page loads
+from outside. Each resort's circle sits at its
+SNOTEL station, the point the forecast is for: the page doesn't draw a snowfall surface between
+stations, because station snow can differ from the surrounding slopes by ±75%
+([research notes](docs/forecasting-challenges.md)). Snow depth is shown only as a rough range
+(10–15 in. per inch of water).
 
 Data goes to `./data` (SQLite + Parquet cache, not committed). Override it with
 `SNOWCAST_DATA` and `SNOWCAST_REPORTS`. Settled months of forecasts are cached, so re-runs only
 fetch the last few weeks.
+
+## Deployment
+
+The page is live at <https://snowcast-ten.vercel.app> (public). It runs without a server:
+
+- **`.github/workflows/update.yml`** runs daily at 05:30 Mountain (12:30 UTC). It downloads the
+  SQLite database from the `state` release, refreshes the last 45 days of SNOTEL, builds the page
+  and deploys `index.html` to the Vercel project `snowcast` with `vercel deploy --prod`. On
+  Thursdays it also issues the week's forecast, commits `forecasts/YYYY-MM-DD.json` and saves a
+  dated copy of the database to the release. Run it by hand from the Actions tab to retry a
+  failed run; a missed Thursday can only be retried the same day, because a later forecast
+  would see newer model runs than one issued on Thursday.
+- **`.github/workflows/ci.yml`** runs ruff, pytest and the web build on each push, and fails if
+  the committed page template doesn't match what `web/` builds.
+- **State:** the `state` release holds `snowcast.sqlite.gz` (overwritten daily) and
+  `weekly_scored.parquet`. The backtest still runs on a laptop; after a new backtest, upload the
+  new scores with `gh release upload state data/weekly_scored.parquet --clobber`.
+- **Settings:** secret `VERCEL_TOKEN`; variables `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`. GitHub
+  emails the repo owner when a scheduled run fails.
 
 ## Data credits
 

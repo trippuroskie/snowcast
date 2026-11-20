@@ -93,3 +93,13 @@ def data_dir() -> Path:
 
 def reports_dir() -> Path:
     return Path(os.environ.get("SNOWCAST_REPORTS", "reports")).resolve()
+
+
+def forecasts_dir() -> Path:
+    """Frozen weekly forecasts, one JSON per Thursday issue (committed, never rewritten)."""
+    return Path(os.environ.get("SNOWCAST_FORECASTS", "forecasts")).resolve()
+
+
+def site_dir() -> Path:
+    """Generated static site (build output)."""
+    return Path(os.environ.get("SNOWCAST_SITE", "site")).resolve()
