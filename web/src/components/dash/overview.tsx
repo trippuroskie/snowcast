@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, XAxis, YAxis } from "recharts"
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -22,6 +23,7 @@ const peakOf = (s: (number | null)[] | undefined) => Math.max(0, ...((s ?? []).f
 const PAST_COLORS = ["var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", "#8b5cf6", "#06b6d4", "var(--s6)", "#a16207", "#f43f5e", "#64748b"]
 const PICKABLE_YEARS = 20
 const TOP_N = 5
+const PHONE_ROWS = 5 // leaderboard rows on phones before "Show top 10"
 
 /** Day of the water year (Oct 1 = 0) for an ISO date. */
 function seasonDay(iso: string, wy: number) {
@@ -44,9 +46,9 @@ export function Overview({ d, resort, onResort }: { d: Payload; resort: string; 
   return (
     <div className="grid gap-4">
       <ToggleGroup type="single" variant="outline" value={resort} onValueChange={(v) => v && onResort(v)}
-                   className="flex-wrap justify-start" aria-label="Resort">
+                   className="-mx-4 flex-nowrap justify-start overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0" aria-label="Resort">
         {F.resorts.map((r) => (
-          <ToggleGroupItem key={r.resort} value={r.resort} className="px-4">{r.name}</ToggleGroupItem>
+          <ToggleGroupItem key={r.resort} value={r.resort} className="shrink-0 px-3 sm:px-4">{r.name}</ToggleGroupItem>
         ))}
       </ToggleGroup>
 
@@ -90,12 +92,12 @@ function Stats({ d, pack, src, fc, weekly }: { d: Payload; pack: StationPack; sr
         : "This station's record is too short for a median.",
     },
     {
-      label: "vs last winter",
+      label: "vs last winter", short: "vs last yr",
       value: diff === null ? "–" : `${diff >= 0 ? "+" : "−"}${Math.abs(diff).toFixed(1)}`, unit: diff === null ? undefined : "in",
       note: last !== null ? `${last.toFixed(1)} in on this date in ${wyLabel(d.snowpack.current - 1)}.` : "No reading on this date last winter.",
     },
     {
-      label: daily ? "Next 7 days" : `Forecast ${fmtShort(src.week_start)}–${fmtShort(src.week_end)}`,
+      label: daily ? "Next 7 days" : `Forecast ${fmtShort(src.week_start)}–${fmtShort(src.week_end)}`, short: daily ? "Next 7d" : "This week",
       value: fc && isOk(fc) ? fc.q50.toFixed(1) : "–", unit: fc && isOk(fc) ? "in" : undefined,
       note: fc && isOk(fc)
         ? <>
@@ -109,9 +111,25 @@ function Stats({ d, pack, src, fc, weekly }: { d: Payload; pack: StationPack; sr
     },
   ]
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {items.map((k) => <Kpi key={k.label} label={k.label} value={k.value} unit={k.unit} note={k.note} />)}
-    </div>
+    <>
+      {/* Phones: the four numbers in one compact strip. */}
+      <Card className="grid grid-cols-4 gap-0 divide-x py-3 sm:hidden">
+        {items.map((k) => (
+          <div key={k.label} className="flex min-w-0 flex-col items-center gap-0.5 px-1 text-center">
+            <span className="flex items-center text-[11px] font-medium leading-tight text-muted-foreground">
+              {"short" in k ? k.short : k.label}
+              <InfoTip label={`About ${k.label}`} className="-mr-1 size-4">{k.note}</InfoTip>
+            </span>
+            <span className="text-xl font-semibold tracking-tight tabular-nums">
+              {k.value}{k.unit && <span className="ml-0.5 text-xs font-normal text-muted-foreground">{k.unit}</span>}
+            </span>
+          </div>
+        ))}
+      </Card>
+      <div className="hidden gap-3 sm:grid sm:grid-cols-2 lg:grid-cols-4">
+        {items.map((k) => <Kpi key={k.label} label={k.label} value={k.value} unit={k.unit} note={k.note} />)}
+      </div>
+    </>
   )
 }
 
@@ -230,7 +248,8 @@ function SeasonChart({ d, pack, src, fc }: { d: Payload; pack: StationPack; src:
         </CardAction>
       </CardHeader>
       <CardContent className="grid gap-3">
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        {/* On phones the readout names each colour, so the legend is left out. */}
+        <div className="hidden flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground sm:flex">
           <Key swatch={<span className="h-1 w-4 rounded-full bg-[var(--s1)]" />} label={`${wyLabel(cur)} (this winter)`} strong />
           {proj && <Key swatch={<span className="h-2.5 w-4 rounded-sm border border-dashed border-[var(--s1)] bg-[var(--s1)]/20" />} label={src === d.outlook ? "Next 7 days (80% range)" : "This week's forecast (80% range)"} />}
           {N && <Key swatch={<span className="w-4 border-t-2 border-dotted border-foreground" />} label={`Median ${normalLabel}`} />}
@@ -276,6 +295,7 @@ function DateLeaderboard({ pack, cur, years, picked, colorOf, onToggle }: {
   pack: StationPack; cur: number; years: number[]; picked: number[]
   colorOf: (y: number) => string; onToggle: (y: number) => void
 }) {
+  const [all, setAll] = useState(false)
   const now = pack.now
   if (!now) return null
   const ranked = [cur, ...years]
@@ -309,7 +329,7 @@ function DateLeaderboard({ pack, cur, years, picked, colorOf, onToggle }: {
           const on = isCur || picked.includes(r.y)
           return (
             <button key={r.y} type="button" disabled={isCur} onClick={() => onToggle(r.y)}
-                    className={cn("grid grid-cols-[1.5rem_4.25rem_1fr_3rem] items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm tabular-nums transition-colors",
+                    className={cn(rank > PHONE_ROWS && !isCur && !all && "max-sm:hidden", "grid grid-cols-[1.5rem_4.25rem_1fr_3rem] items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm tabular-nums transition-colors",
                       isCur ? "bg-primary/10 font-medium" : "hover:bg-muted/60",
                       rank > 10 && "mt-1 border-t border-dashed pt-2")}>
               <span className="text-xs text-muted-foreground">{rank}</span>
@@ -325,6 +345,12 @@ function DateLeaderboard({ pack, cur, years, picked, colorOf, onToggle }: {
             </button>
           )
         })}
+        {ranked.length > PHONE_ROWS && (
+          <button type="button" onClick={() => setAll((a) => !a)}
+                  className="mt-1 rounded-md py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground sm:hidden">
+            {all ? "Show fewer" : `Show top ${Math.min(10, ranked.length)}`}
+          </button>
+        )}
       </CardContent>
     </Card>
   )
@@ -334,6 +360,7 @@ function WinterPicker({ years, picked, prev, topN, colorOf, peak, onToggle, onSe
   years: number[]; picked: number[]; prev: number; topN: number[]; colorOf: (y: number) => string
   peak: (y: number) => number; onToggle: (y: number) => void; onSet: (ys: number[]) => void
 }) {
+  const [open, setOpen] = useState(false)
   if (!years.length) return null
   const preset = (label: string, ys: number[]) => {
     const on = ys.length === picked.length && ys.every((y) => picked.includes(y))
@@ -343,7 +370,18 @@ function WinterPicker({ years, picked, prev, topN, colorOf, peak, onToggle, onSe
     )
   }
   return (
-    <div className="grid gap-2 rounded-lg border bg-muted/20 p-2.5">
+    <>
+    {/* Phones: collapsed behind one button until needed. */}
+    <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
+            className="flex items-center gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-xs sm:hidden">
+      <span className="font-medium">Compare winters</span>
+      <span className="flex -space-x-0.5">
+        {picked.slice(0, 8).map((y) => <span key={y} className="size-2 rounded-full ring-1 ring-card" style={{ background: colorOf(y) }} />)}
+      </span>
+      <span className="text-muted-foreground tabular-nums">{picked.length}</span>
+      <ChevronDown className={cn("ml-auto size-4 text-muted-foreground transition-transform", open && "rotate-180")} />
+    </button>
+    <div className={cn("gap-2 rounded-lg border bg-muted/20 p-2.5 sm:grid", open ? "grid" : "hidden")}>
       <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-xs text-muted-foreground">
         <span className="mr-1 font-medium text-foreground">Compare</span>
         {preset(`Top ${TOP_N}`, [...new Set([...(years.includes(prev) ? [prev] : []), ...topN])])}
@@ -369,6 +407,7 @@ function WinterPicker({ years, picked, prev, topN, colorOf, peak, onToggle, onSe
         })}
       </div>
     </div>
+    </>
   )
 }
 
