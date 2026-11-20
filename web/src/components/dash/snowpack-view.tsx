@@ -418,8 +418,9 @@ function Season({ d, pack, compare }: { d: Payload; pack: StationPack; compare: 
         <CardTitle>This winter vs past winters</CardTitle>
         <CardDescription>
           {pack.station} SNOTEL, Oct 1 to Jul 31.{" "}
-          {N ? `Shaded: the middle 50% and 80% of the ${N.years} winters ${N.first - 1}–${N.last}.`
+          {N ? `Shaded: the middle 50% and 80% of the ${N.years} winters ${N.first - 1}–${N.last}${N.station && N.station !== pack.station ? ` at ${N.station} SNOTEL` : ""}.`
              : measure === "swe" ? "This station's record is too short for a normal range." : "Normal ranges are shown for snow water only."}
+          {pack.borrowed && ` Winters before ${wyLabel(Math.max(...pack.borrowed.years) + 1)} are from ${pack.borrowed.station} SNOTEL nearby; ${pack.station} only reports from then.`}
         </CardDescription>
         <CardAction>
           <ToggleGroup type="single" variant="outline" size="sm" value={measure} onValueChange={(v) => v && setMeasure(v as "swe" | "depth")}>
