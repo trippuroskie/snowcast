@@ -143,3 +143,6 @@ def test_site_uses_only_a_recent_outlook(tmp_path):
     assert site.latest_outlook(tmp_path, date(2026, 11, 20))["issued"] == "2026-11-18"
     assert site.latest_outlook(tmp_path, date(2026, 11, 21)) is None  # 3 days old: stale
     assert site.latest_outlook(tmp_path / "missing", date(2026, 11, 20)) is None
+    live.freeze({"issued": "2026-11-25", "kind": "outlook"}, tmp_path)
+    # Rebuilding for a past date ignores outlooks issued after it.
+    assert site.latest_outlook(tmp_path, date(2026, 11, 20))["issued"] == "2026-11-18"
