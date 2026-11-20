@@ -48,7 +48,7 @@ function Dashboard({ d }: { d: Payload }) {
   const [selected, setSelectedState] = useState(() =>
     F.resorts.some((r) => r.resort === hashResort)
       ? hashResort
-      : [...ok].sort((a, b) => b.q50 - a.q50)[0]?.resort ?? F.resorts[0].resort)
+      : F.resorts.some((r) => r.resort === "brighton") ? "brighton" : F.resorts[0].resort)
   const max = Math.max(1, ...ok.map((r) => r.q90)) * 1.08
   const names = useMemo(() => Object.fromEntries(F.resorts.map((r) => [r.resort, r.name])), [F.resorts])
   const sel = F.resorts.find((r) => r.resort === selected)!
