@@ -26,12 +26,17 @@ SHOWN_METHODS = ["emos", "lgbm_quantile", "corrected_ensemble", "ensemble", "cor
 
 
 def latest_outlook(outlook_dir: Path | None, today: date) -> dict | None:
-    """The newest daily outlook, if it is recent enough to still be useful (2 days)."""
-    files = sorted(outlook_dir.glob("*.json")) if outlook_dir and outlook_dir.exists() else []
-    if not files:
-        return None
-    out = json.loads(files[-1].read_text())
-    return out if (today - date.fromisoformat(out["issued"])).days <= 2 else None
+    """The newest daily outlook issued by `today`, if it is recent enough to be useful (2 days).
+
+    Outlooks dated after `today` (e.g. when rebuilding the page for a past date) are ignored.
+    """
+    files = sorted(outlook_dir.glob("*.json"), reverse=True) if outlook_dir and outlook_dir.exists() else []
+    for path in files:
+        age = (today - date.fromisoformat(path.stem)).days
+        if age < 0:
+            continue
+        return json.loads(path.read_text()) if age <= 2 else None
+    return None
 
 
 def latest_forecast(forecast_dir: Path) -> dict:
