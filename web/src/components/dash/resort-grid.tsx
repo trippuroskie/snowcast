@@ -47,10 +47,7 @@ export function ResortGrid({ d, src, selected, onSelect }: { d: Payload; src: Fo
     {
       accessorKey: "name", header: "Resort",
       cell: ({ row: { original: r } }) => (
-        <div className="leading-tight">
-          <div className="font-medium">{r.name}</div>
-          <div className="text-xs text-muted-foreground">{r.station} · {r.elev.toLocaleString()} ft</div>
-        </div>
+        <span className="font-medium" title={`${r.station} SNOTEL · ${r.elev.toLocaleString()} ft`}>{r.name}</span>
       ),
     },
     { accessorKey: "swe", header: "Snowpack", meta: { num: true, w: "sm:w-28" }, sortUndefined: "last", cell: ({ getValue }) => num(getValue() as number | null) },
@@ -79,10 +76,7 @@ export function ResortGrid({ d, src, selected, onSelect }: { d: Payload; src: Fo
       cell: ({ row: { original: r } }) => r.q ? (
         <div className="ml-auto flex items-center justify-end gap-3">
           <RangeBar q={r.q} max={max} className="hidden w-24 sm:block" />
-          <div className="text-right leading-tight">
-            <div>{num(r.q.q50)}</div>
-            <div className="text-xs text-muted-foreground">{r.q.q10.toFixed(1)}–{r.q.q90.toFixed(1)}</div>
-          </div>
+          <span className="w-14 text-right" title={`80% range ${r.q.q10.toFixed(1)}–${r.q.q90.toFixed(1)} in`}>{num(r.q.q50)}</span>
         </div>
       ) : <span className="text-muted-foreground">–</span>,
     },
