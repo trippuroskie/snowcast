@@ -76,7 +76,11 @@ export function ResortGrid({ d, src, selected, onSelect }: { d: Payload; src: Fo
       cell: ({ row: { original: r } }) => r.q ? (
         <div className="ml-auto flex items-center justify-end gap-3">
           <RangeBar q={r.q} max={max} className="hidden w-24 sm:block" />
-          <span className="w-14 text-right" title={`80% range ${r.q.q10.toFixed(1)}–${r.q.q90.toFixed(1)} in`}>{num(r.q.q50)}</span>
+          <div className="w-14 text-right leading-tight" title={`80% range ${r.q.q10.toFixed(1)}–${r.q.q90.toFixed(1)} in`}>
+            <div>{num(r.q.q50)}</div>
+            {/* The bar is hidden on phones, so show the range as text there. */}
+            <div className="text-xs text-muted-foreground sm:hidden">{r.q.q10.toFixed(1)}–{r.q.q90.toFixed(1)}</div>
+          </div>
         </div>
       ) : <span className="text-muted-foreground">–</span>,
     },
