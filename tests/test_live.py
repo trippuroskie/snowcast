@@ -67,15 +67,49 @@ def test_site_builds_and_grades_published_forecasts(tmp_path):
     data.mkdir()
     pd.DataFrame({"method": ["emos", "ncep_nbm_conus"], "crps": [0.37, 0.64], "n": [10, 10]}) \
         .to_csv(reports / "weekly_summary.csv", index=False)
-    pd.DataFrame({"resort": ["alta"], "issue": pd.to_datetime(["2026-11-05"]), "method": ["emos"],
-                  "obs": [0.5], "mu": [0.4], "sigma": [0.3]}).to_parquet(data / "weekly_scored.parquet")
+    pd.DataFrame({"resort": ["alta", "alta"], "issue": pd.to_datetime(["2026-11-05"] * 2),
+                  "season": ["2026-27"] * 2, "method": ["emos", "ncep_nbm_conus"], "obs": [0.5, 0.5],
+                  "mu": [0.4, None], "sigma": [0.3, None], "crps": [0.1, 0.3]}) \
+        .to_parquet(data / "weekly_scored.parquet")
     conn = sqlite3.connect(":memory:")
-    conn.execute("CREATE TABLE snotel_daily (triplet TEXT, date TEXT, swe_new_in REAL)")
-    conn.executemany("INSERT INTO snotel_daily VALUES (?, ?, ?)",
-                     [(RESORTS_BY_KEY["alta"].triplet, f"2026-11-{d}", 0.2) for d in range(13, 20)])
+    conn.execute("CREATE TABLE snotel_daily (triplet TEXT, date TEXT, wteq REAL, snwd REAL, "
+                 "swe_new_in REAL)")
+    conn.executemany("INSERT INTO snotel_daily VALUES (?, ?, ?, ?, ?)",
+                     [(RESORTS_BY_KEY["alta"].triplet, f"2026-11-{d}", 0.2 * (d - 12), None, 0.2)
+                      for d in range(13, 20)])
     path = site.build(fc_dir, reports, data, tmp_path / "site", conn, today=date(2026, 11, 21))
     html = path.read_text()
     assert "__SNOWCAST_DATA__" not in html
     blob = json.loads(html.split('id="snowcast-data">')[1].split("</script>")[0])
     graded = blob["published"]
     assert len(graded) == 1 and graded[0]["obs"] == pytest.approx(1.4)
+    assert blob["history"][0]["q50"] == pytest.approx(0.4, abs=1e-3)
+    assert blob["by_resort"][0]["ncep_nbm_conus"] == pytest.approx(0.3)
+    assert json.loads((tmp_path / "site" / "data.json").read_text())["built"] == "2026-11-21"
+
+
+def test_forecast_keeps_each_models_daily_values():
+    days = pd.date_range("2026-11-18", periods=9)
+    daily = pd.DataFrame({"gfs_seamless": [0.1] * 9, "icon_seamless": [0.2] * 8 + [None]}, index=days)
+    out = live.resort_forecast(RESORTS_BY_KEY["alta"], totals(), fit(), daily)
+    assert out["daily"]["dates"][0] == "2026-11-18"
+    assert out["daily"]["models"]["icon_seamless"][-1] is None
+
+
+def test_snowpack_normals_and_current_standing():
+    brighton = RESORTS_BY_KEY["brighton"]
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE snotel_daily (triplet TEXT, date TEXT, wteq REAL, snwd REAL)")
+    rows = []
+    for wy in range(2011, 2028):  # 16 complete winters, then the current one so far
+        for i, day in enumerate(pd.date_range(f"{wy - 1}-10-01", f"{wy}-09-30")):
+            if wy == 2027 and day > pd.Timestamp("2026-11-17"):
+                break
+            swe = (wy - 2010) * 0.01 * i if wy < 2027 else 0.0
+            rows.append((brighton.triplet, day.date().isoformat(), swe, swe * 4))
+    conn.executemany("INSERT INTO snotel_daily VALUES (?, ?, ?, ?)", rows)
+    sp = site.snowpack(conn, date(2026, 11, 19))
+    b = sp["resorts"]["brighton"]
+    assert sp["current"] == 2027 and b["normals"]["years"] == 16
+    assert b["now"] == {**b["now"], "date": "2026-11-17", "day": 47, "swe": 0, "percentile": 0}
+    assert sp["resorts"]["alta"]["normals"] is None  # no rows for the other stations

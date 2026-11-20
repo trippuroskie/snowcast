@@ -85,12 +85,21 @@ def fit_emos(cases: pd.DataFrame) -> emos.EmosFit:
     return emos.fit(cases["resort"], m, s, cases["obs"].to_numpy(float))
 
 
-def resort_forecast(resort: Resort, totals: dict[str, float | None], fit: emos.EmosFit) -> dict:
+def daily_guidance(daily: pd.DataFrame) -> dict:
+    """Each model's daily water (in.) from the latest runs, for the snowpack chart."""
+    return {"dates": [d.date().isoformat() for d in daily.index],
+            "models": {m: [_r(v) for v in daily[m]] for m in daily.columns}}
+
+
+def resort_forecast(resort: Resort, totals: dict[str, float | None], fit: emos.EmosFit,
+                    daily: pd.DataFrame | None = None) -> dict:
     members = np.array([[v if v is not None else np.nan for v in totals.values()]])
     have = int((~np.isnan(members)).sum())
     out = {"resort": resort.key, "name": resort.name, "station": resort.station_name,
            "proxy": resort.proxy, "lat": resort.lat, "lon": resort.lon,
            "elev_ft": resort.elev_ft, "models_in": {k: _r(v) for k, v in totals.items()}}
+    if daily is not None:
+        out["daily"] = daily_guidance(daily)
     missing_required = [m for m in REQUIRED_MODELS if totals.get(m) is None]
     if have < backtest.MIN_MEMBERS or missing_required:
         return {**out, "ok": False, "reason": "not enough model forecasts this week"}
@@ -111,9 +120,13 @@ def make_forecast(conn: sqlite3.Connection, today: date | None = None, log=print
     issue, start, end = issue_week(today)
     fit = fit_emos(training_cases(conn))
     resorts = []
+    # From the day before the issue, so the snowpack chart bridges SNOTEL's one-day reporting lag.
+    lead_in = issue - timedelta(days=1)
     for r in RESORTS:
-        log(f"latest runs {r.key} {start}..{end}")
-        resorts.append(resort_forecast(r, weekly_totals(fetch_latest(r, start, end)), fit))
+        log(f"latest runs {r.key} {lead_in}..{end}")
+        daily = fetch_latest(r, lead_in, end)
+        week = daily.loc[pd.Timestamp(start):pd.Timestamp(end)]
+        resorts.append(resort_forecast(r, weekly_totals(week), fit, daily))
     return {
         "issued": issue.isoformat(), "week_start": start.isoformat(), "week_end": end.isoformat(),
         "made_at": datetime.now(UTC).isoformat(timespec="seconds"),
