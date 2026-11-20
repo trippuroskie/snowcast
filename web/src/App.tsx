@@ -1,5 +1,5 @@
 import {
-  CalendarDays, CheckCircle2, Gauge, Lock, Moon, Mountain, SlidersHorizontal,
+  CheckCircle2, Gauge, Lock, Moon, Mountain, SlidersHorizontal,
   Snowflake, Sun, Target, TrendingDown, TriangleAlert,
 } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
@@ -14,6 +14,7 @@ import { RangeBar, RangeLegend } from "@/components/dash/range-bar"
 import { ResortDetail } from "@/components/dash/resort-detail"
 import { ResortTable } from "@/components/dash/resort-table"
 import { HowDiagram } from "@/components/dash/how-diagram"
+import { InfoTip } from "@/components/dash/info-tip"
 import { Overview } from "@/components/dash/overview"
 import { SnowpackView } from "@/components/dash/snowpack-view"
 import { ForecastVsObserved, Leaderboard, ReplayTimeline, ResortErrors } from "@/components/dash/track-charts"
@@ -48,7 +49,7 @@ function Dashboard({ d }: { d: Payload }) {
   const [selected, setSelectedState] = useState(() =>
     F.resorts.some((r) => r.resort === hashResort)
       ? hashResort
-      : [...ok].sort((a, b) => b.q50 - a.q50)[0]?.resort ?? F.resorts[0].resort)
+      : F.resorts.some((r) => r.resort === "brighton") ? "brighton" : F.resorts[0].resort)
   const max = Math.max(1, ...ok.map((r) => r.q90)) * 1.08
   const names = useMemo(() => Object.fromEntries(F.resorts.map((r) => [r.resort, r.name])), [F.resorts])
   const sel = F.resorts.find((r) => r.resort === selected)!
@@ -70,11 +71,16 @@ function Dashboard({ d }: { d: Payload }) {
               <div className="text-xs text-muted-foreground">Wasatch weekly snow</div>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Badge variant="secondary" className="gap-1"><CalendarDays />{fmtDay(F.week_start)} – {fmtDay(F.week_end)}</Badge>
-            <Badge variant="outline">Issued {fmtDay(F.issued)}</Badge>
+          <div className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
+            <span className="hidden sm:inline">Not an official forecast</span>
+            <InfoTip label="About this site">
+              <p><strong>Not an avalanche or official forecast.</strong> Use{" "}
+                <a className="underline underline-offset-2" href="https://www.weather.gov/slc/">NWS Salt Lake City</a> and the{" "}
+                <a className="underline underline-offset-2" href="https://utahavalanchecenter.org/">Utah Avalanche Center</a>.</p>
+              <p>Snowcast forecasts new snow water at each resort's SNOTEL station. The graded weekly forecast was issued {fmtDay(F.issued)} for {fmtDay(F.week_start)} – {fmtDay(F.week_end)}.</p>
+            </InfoTip>
           </div>
-          <Button variant="ghost" size="icon" className="ml-auto" onClick={toggle} aria-label="Toggle dark mode">
+          <Button variant="ghost" size="icon" onClick={toggle} aria-label="Toggle dark mode">
             {dark ? <Sun /> : <Moon />}
           </Button>
         </div>
@@ -90,12 +96,6 @@ function Dashboard({ d }: { d: Payload }) {
               <TabsTrigger value="record">Track record</TabsTrigger>
               <TabsTrigger value="how">How it works</TabsTrigger>
             </TabsList>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              <TriangleAlert className="mr-1.5 inline size-3.5 align-[-2px]" />
-              Not an avalanche or official forecast. Use{" "}
-              <a className="underline underline-offset-2" href="https://www.weather.gov/slc/">NWS Salt Lake City</a> and the{" "}
-              <a className="underline underline-offset-2" href="https://utahavalanchecenter.org/">Utah Avalanche Center</a>.
-            </p>
           </div>
 
           <TabsContent value="overview" className="grid min-w-0 gap-4">

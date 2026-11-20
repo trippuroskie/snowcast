@@ -146,3 +146,23 @@ def test_site_uses_only_a_recent_outlook(tmp_path):
     live.freeze({"issued": "2026-11-25", "kind": "outlook"}, tmp_path)
     # Rebuilding for a past date ignores outlooks issued after it.
     assert site.latest_outlook(tmp_path, date(2026, 11, 20))["issued"] == "2026-11-18"
+
+
+def test_short_record_station_borrows_its_neighbour():
+    alta, snowbird = RESORTS_BY_KEY["alta"], RESORTS_BY_KEY["snowbird"]
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE snotel_daily (triplet TEXT, date TEXT, wteq REAL, snwd REAL)")
+    rows = []
+    for triplet, first in ((snowbird.triplet, 2001), (alta.triplet, 2024)):
+        for wy in range(first, 2028):
+            for i, day in enumerate(pd.date_range(f"{wy - 1}-10-01", f"{wy}-09-30")):
+                if day > pd.Timestamp("2026-11-17"):
+                    break
+                swe = (2.0 if triplet == alta.triplet else 1.0) * 0.01 * i
+                rows.append((triplet, day.date().isoformat(), swe, swe * 4))
+    conn.executemany("INSERT INTO snotel_daily VALUES (?, ?, ?, ?)", rows)
+    a = site.snowpack(conn, date(2026, 11, 19))["resorts"]["alta"]
+    assert a["normals"]["station"] == "Snowbird" and a["normals"]["years"] == 20
+    assert a["borrowed"]["years"] == list(range(2001, 2024))  # own record from 2023-24 on
+    assert a["swe"]["2024"][100] == pytest.approx(2.0)  # own station where it has the winter
+    assert a["swe"]["2010"][100] == pytest.approx(1.0)  # Snowbird before that
