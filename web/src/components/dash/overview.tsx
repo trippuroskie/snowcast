@@ -219,6 +219,14 @@ function SeasonChart({ d, pack, src, fc }: { d: Payload; pack: StationPack; src:
     fc: { label: "Forecast", color: "var(--s1)" },
   }
   // Week: a tick every other day, landing on the latest reading.
+  const zoomPicker = (
+    <ToggleGroup type="single" variant="outline" size="sm" value={zoom} className="w-full sm:w-auto"
+                 onValueChange={(v) => { if (v) { setZoom(v as Zoom); setHover(null) } }}>
+      <ToggleGroupItem value="season" className="flex-1 px-3">Season</ToggleGroupItem>
+      <ToggleGroupItem value="month" className="flex-1 px-3">Month</ToggleGroupItem>
+      <ToggleGroupItem value="week" className="flex-1 px-3">Week</ToggleGroupItem>
+    </ToggleGroup>
+  )
   const ticks = zoom === "season" ? MONTH_TICKS
     : zoom === "week" && now ? Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).filter((x) => (x - now.day) % 2 === 0)
     : undefined
@@ -238,16 +246,11 @@ function SeasonChart({ d, pack, src, fc }: { d: Payload; pack: StationPack; src:
             <p>The forecast range adds the week's new water to the snowpack, assuming no melt. ★ marks the {TOP_N} biggest winters by peak.</p>
           </InfoTip>
         </CardTitle>
-        <CardAction>
-          <ToggleGroup type="single" variant="outline" size="sm" value={zoom}
-                       onValueChange={(v) => { if (v) { setZoom(v as Zoom); setHover(null) } }}>
-            <ToggleGroupItem value="season" className="px-3">Season</ToggleGroupItem>
-            <ToggleGroupItem value="month" className="px-3">Month</ToggleGroupItem>
-            <ToggleGroupItem value="week" className="px-3">Week</ToggleGroupItem>
-          </ToggleGroup>
-        </CardAction>
+        <CardAction className="hidden sm:block">{zoomPicker}</CardAction>
       </CardHeader>
       <CardContent className="grid gap-3">
+        {/* Phones: the zoom gets its own full-width row so it never runs off screen. */}
+        <div className="sm:hidden">{zoomPicker}</div>
         {/* On phones the readout names each colour, so the legend is left out. */}
         <div className="hidden flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground sm:flex">
           <Key swatch={<span className="h-1 w-4 rounded-full bg-[var(--s1)]" />} label={`${wyLabel(cur)} (this winter)`} strong />

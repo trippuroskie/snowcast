@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils"
 import { isOk, type Forecast, type Payload } from "@/types"
 import { RangeBar } from "./range-bar"
 
-/** num: right-aligned number; w: column width; wide: hidden on narrow screens. */
+/** num: right-aligned number; w: column width; wide: given room on phones, where the table scrolls. */
 type Meta = { num?: boolean; w?: string; wide?: boolean }
 
 type Row = {
@@ -75,11 +75,9 @@ export function ResortGrid({ d, src, selected, onSelect }: { d: Payload; src: Fo
       sortingFn: (a, b) => (a.original.q?.q50 ?? -1) - (b.original.q?.q50 ?? -1),
       cell: ({ row: { original: r } }) => r.q ? (
         <div className="ml-auto flex items-center justify-end gap-3">
-          <RangeBar q={r.q} max={max} className="hidden w-24 sm:block" />
+          <RangeBar q={r.q} max={max} className="w-24" />
           <div className="w-14 text-right leading-tight" title={`80% range ${r.q.q10.toFixed(1)}–${r.q.q90.toFixed(1)} in`}>
             <div>{num(r.q.q50)}</div>
-            {/* The bar is hidden on phones, so show the range as text there. */}
-            <div className="text-xs text-muted-foreground sm:hidden">{r.q.q10.toFixed(1)}–{r.q.q90.toFixed(1)}</div>
           </div>
         </div>
       ) : <span className="text-muted-foreground">–</span>,
@@ -102,7 +100,7 @@ export function ResortGrid({ d, src, selected, onSelect }: { d: Payload; src: Fo
               const dir = h.column.getIsSorted()
               const Icon = dir === "asc" ? ArrowUp : dir === "desc" ? ArrowDown : ArrowUpDown
               return (
-                <TableHead key={h.id} className={cn("h-9 text-xs", isNum && "text-right", w, wide && "hidden md:table-cell")}>
+                <TableHead key={h.id} className={cn("h-9 text-xs", isNum && "text-right", w, wide && "max-sm:min-w-24")}>
                   <button type="button" onClick={h.column.getToggleSortingHandler()}
                           className={cn("inline-flex items-center gap-1 hover:text-foreground", isNum && "flex-row-reverse")}>
                     {flexRender(h.column.columnDef.header, h.getContext())}
@@ -120,7 +118,7 @@ export function ResortGrid({ d, src, selected, onSelect }: { d: Payload; src: Fo
                     onClick={() => onSelect(row.original.key)} className="cursor-pointer">
             {row.getVisibleCells().map((c) => {
               const { num: isNum, wide } = (c.column.columnDef.meta ?? {}) as Meta
-              return <TableCell key={c.id} className={cn("py-2.5", isNum && "text-right", wide && "hidden md:table-cell")}>{flexRender(c.column.columnDef.cell, c.getContext())}</TableCell>
+              return <TableCell key={c.id} className={cn("py-2.5", isNum && "text-right", wide && "max-sm:min-w-24")}>{flexRender(c.column.columnDef.cell, c.getContext())}</TableCell>
             })}
           </TableRow>
         ))}
