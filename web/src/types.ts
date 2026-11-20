@@ -92,8 +92,9 @@ export type StationPack = {
     median_peak?: number
     median_peak_day?: number
   }
+  borrowed?: { station: string; years: number[] } | null
   normals: null | {
-    first: number; last: number; years: number
+    first: number; last: number; years: number; station?: string
     p10: Series; p25: Series; p50: Series; p75: Series; p90: Series; mean: Series
   }
   swe: Record<string, Series>
