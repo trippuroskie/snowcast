@@ -15,6 +15,9 @@ LABELS = {
     "mean": "Multi-model mean",
     "corrected_mean": "Bias-corrected mean",
     "ensemble": "Multi-model ensemble",
+    "corrected_ensemble": "Bias-corrected ensemble",
+    "emos": "EMOS (censored normal)",
+    "lgbm_quantile": "LightGBM quantiles",
     "climatology": "Climatology",
 }
 

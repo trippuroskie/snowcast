@@ -6,6 +6,8 @@ Methods (a method has to beat the ones before it to be worth shipping):
   mean            equal-weight multi-model mean
   ensemble        the raw models treated as an ensemble (probabilistic)
   corrected_mean  per resort x lead multiplicative bias correction, leave-one-season-out, then mean
+  corrected_ensemble  the same bias-corrected models kept as an ensemble (probabilistic)
+  emos            weekly only: censored-normal EMOS on the raw ensemble, leave-one-season-out
 
 Cases are daily (resort, issue day, lead 1-7) and weekly (resort, Thursday issue, Fri-Thu total).
 Everything is liquid-equivalent inches, compared with observed new SWE.
@@ -14,13 +16,14 @@ Everything is liquid-equivalent inches, compared with observed new SWE.
 from __future__ import annotations
 
 import sqlite3
+import warnings
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
 
-from . import store
+from . import emos, ml, store
 from .config import (
     BASELINE_MODEL,
     CLIM_END,
@@ -35,6 +38,7 @@ from .scoring import bootstrap_crps_diff, crps_samples, summarize
 
 PRIOR_IN = 2.0  # shrinks bias-correction factors toward 1 (inches of liquid on each side)
 MIN_MEMBERS = 3  # fewest models for a mean/ensemble
+EMOS_MIN_TRAIN = 30  # fewest training cases for an EMOS fit
 CLIM_DAILY_HALF_WINDOW = 7  # days either side of the calendar day
 CLIM_WEEKLY_HALF_WINDOW = 10
 
@@ -43,6 +47,11 @@ WEEKLY_CASE = ["resort", "issue"]
 REFS = {"clim": "climatology", "nbm": BASELINE_MODEL}
 
 ClimFn = Callable[[str, pd.Timestamp], np.ndarray]
+
+
+def bc_col(model: str) -> str:
+    """Column holding a model's leave-one-season-out bias-corrected forecast."""
+    return f"{model}__bc"
 
 
 @dataclass
@@ -112,6 +121,8 @@ def add_methods(wide: pd.DataFrame, models: Sequence[str]) -> pd.DataFrame:
             corrected.loc[test, m] = out.loc[test, m].to_numpy() * f["factor"].fillna(1.0).to_numpy()
     out["corrected_mean"] = corrected.mean(axis=1).where(
         corrected.notna().sum(axis=1) >= MIN_MEMBERS)
+    for m in models:
+        out[bc_col(m)] = corrected[m].astype(float)
     return out
 
 
@@ -154,6 +165,7 @@ def score_cases(
     models: Sequence[str],
     clim_fn: ClimFn,
     clim_date_col: str,
+    with_emos: bool = False,
 ) -> pd.DataFrame:
     """Long table, one row per (case, method): point, crps, obs."""
     required = [m for m in REQUIRED_MODELS if m in cases]
@@ -166,14 +178,26 @@ def score_cases(
         p["crps"] = (p["point"] - p["obs"]).abs()
         parts.append(p[p["point"].notna()])
 
-    members = cases[list(models)].to_numpy(dtype=float)
     obs = cases["obs"].to_numpy(dtype=float)
-    ens = cases[keep].assign(
-        method="ensemble",
-        point=np.nanmedian(members, axis=1),
-        crps=[crps_samples(row, y) for row, y in zip(members, obs, strict=True)],
-    )
-    parts.append(ens)
+
+    def ensemble(method: str, cols: Sequence[str]) -> pd.DataFrame:
+        members = cases[list(cols)].to_numpy(dtype=float)
+        enough = (~np.isnan(members)).sum(axis=1) >= MIN_MEMBERS
+        with np.errstate(all="ignore"):
+            point = np.nanmedian(members, axis=1)
+        e = cases[keep].assign(
+            method=method,
+            point=point,
+            crps=[crps_samples(row, y) for row, y in zip(members, obs, strict=True)],
+        )
+        return e[enough]
+
+    parts.append(ensemble("ensemble", models))
+    bc_cols = [bc_col(m) for m in models]
+    if all(c in cases for c in bc_cols):
+        parts.append(ensemble("corrected_ensemble", bc_cols))
+    if with_emos:
+        parts.append(emos_cases(cases, keep, models))
 
     clim_samples = [clim_fn(r, d) for r, d in zip(cases["resort"], cases[clim_date_col],
                                                    strict=True)]
@@ -184,6 +208,37 @@ def score_cases(
     )
     parts.append(clim[clim["point"].notna()])
     return pd.concat(parts, ignore_index=True)
+
+
+def emos_cases(cases: pd.DataFrame, keep: Sequence[str], models: Sequence[str]) -> pd.DataFrame:
+    """EMOS fit leave-one-season-out on the raw ensemble: each season is predicted from a fit
+    on the other seasons only. Rows carry the censored-normal parameters for diagnostics."""
+    members = cases[list(models)].to_numpy(dtype=float)
+    m, s = emos.ensemble_stats(members)
+    enough = (~np.isnan(members)).sum(axis=1) >= MIN_MEMBERS
+    y = cases["obs"].to_numpy(dtype=float)
+    mu = np.full(len(cases), np.nan)
+    sigma = np.full(len(cases), np.nan)
+    for season in cases["season"].unique():
+        test = (cases["season"] == season).to_numpy() & enough
+        train = (cases["season"] != season).to_numpy() & enough
+        if not test.any():
+            continue
+        if train.sum() < EMOS_MIN_TRAIN:
+            # Other methods still score this season, so EMOS's own averages would cover
+            # different weeks. Paired comparisons (CRPSS, bootstrap) stay fair; say so.
+            warnings.warn(f"EMOS skips {season}: only {int(train.sum())} training cases",
+                          stacklevel=2)
+            continue
+        f = emos.fit(cases.loc[train, "resort"], m[train], s[train], y[train])
+        mu[test], sigma[test] = f.params(cases.loc[test, "resort"], m[test], s[test])
+    out = cases[list(keep)].assign(
+        method="emos",
+        point=emos.predict_median(mu, sigma),
+        crps=emos.crps_censored_normal(mu, sigma, y),
+        mu=mu, sigma=sigma,
+    )
+    return out[~np.isnan(mu)]
 
 
 # ---------------------------------------------------------------- diagnostics
@@ -240,11 +295,18 @@ def run(conn: sqlite3.Connection) -> BacktestResult:
         wide, DAILY_CASE, models,
         clim_sampler(clim, 1, CLIM_DAILY_HALF_WINDOW), clim_date_col="date",
     )
-    weekly = weekly_cases(wide, [*models, "mean", "corrected_mean"])
+    weekly = weekly_cases(wide, [*models, *(bc_col(m) for m in models), "mean", "corrected_mean"])
     weekly_scored = score_cases(
         weekly, WEEKLY_CASE, models,
-        clim_sampler(clim, 7, CLIM_WEEKLY_HALF_WINDOW), clim_date_col="start",
+        clim_sampler(clim, 7, CLIM_WEEKLY_HALF_WINDOW), clim_date_col="start", with_emos=True,
     )
+    # The ML challenger trains on weeks from every issue day but is scored on the same
+    # Thursday cases as the other methods (the ensemble's rows define that sample).
+    keep = [*WEEKLY_CASE, "season", "obs"]
+    targets = weekly_scored.loc[weekly_scored["method"] == "ensemble", keep]
+    weekly_scored = pd.concat(
+        [weekly_scored, ml.lgbm_cases(ml.all_issue_weeks(wide, models), targets, keep)],
+        ignore_index=True)
 
     vs_nbm = []
     for method in weekly_scored["method"].unique():

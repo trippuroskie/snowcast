@@ -1,0 +1,199 @@
+"""Static web page: this week's forecast on a terrain map, plus the track record.
+
+The page is one self-contained HTML file with its data embedded, so it can be served from any
+static host (or opened from disk). Its template is the React app in `web/`, built into
+`templates/index.html` by `pnpm --dir web build`; only the map tiles load from outside.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import date
+from importlib import resources
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from scipy.special import ndtr
+
+from . import emos, store
+from .config import RESORTS, RESORTS_BY_KEY
+from .report import label
+
+SHOWN_METHODS = ["emos", "lgbm_quantile", "corrected_ensemble", "ensemble", "corrected_mean",
+                 "mean", "ncep_nbm_conus", "climatology", "gfs_seamless", "ecmwf_ifs025"]
+
+
+def latest_forecast(forecast_dir: Path) -> dict:
+    files = sorted(forecast_dir.glob("*.json"))
+    if not files:
+        raise FileNotFoundError(f"no forecasts in {forecast_dir}; run `snowcast forecast` first")
+    return json.loads(files[-1].read_text())
+
+
+def leaderboard(summary: pd.DataFrame) -> list[dict]:
+    s = summary[summary["method"].isin(SHOWN_METHODS)].sort_values("crps")
+    return [{"method": label(m), "key": m, "crps": round(float(c), 3), "n": int(n)}
+            for m, c, n in zip(s["method"], s["crps"], s["n"], strict=True)]
+
+
+def calibration(weekly_scored: pd.DataFrame) -> dict:
+    """Share of weeks inside EMOS's 10-90% band, and the share it promised."""
+    e = weekly_scored[(weekly_scored["method"] == "emos") & weekly_scored["mu"].notna()]
+    mu, sd, y = e["mu"].to_numpy(), e["sigma"].to_numpy(), e["obs"].to_numpy()
+    q10, q90 = emos.quantile(mu, sd, 0.1), emos.quantile(mu, sd, 0.9)
+    promised = ndtr((q90 - mu) / sd) - np.where(q10 > 0, ndtr((q10 - mu) / sd), 0.0)
+    return {"inside": round(float(((y >= q10) & (y <= q90)).mean()), 3),
+            "promised": round(float(promised.mean()), 3), "weeks": int(len(e))}
+
+
+def _emos_rows(weekly_scored: pd.DataFrame) -> pd.DataFrame:
+    e = weekly_scored[(weekly_scored["method"] == "emos") & weekly_scored["mu"].notna()].copy()
+    mu, sd = e["mu"].to_numpy(), e["sigma"].to_numpy()
+    for p in (0.1, 0.25, 0.5, 0.75, 0.9):
+        e[f"q{int(p * 100)}"] = emos.quantile(mu, sd, p)
+    return e.sort_values(["issue", "resort"])
+
+
+def history(weekly_scored: pd.DataFrame) -> list[dict]:
+    """Every replayed week: EMOS's forecast range against what fell (leave-one-season-out)."""
+    e = _emos_rows(weekly_scored)
+    cols = ["q10", "q25", "q50", "q75", "q90", "obs", "crps"]
+    return [{"issue": pd.Timestamp(row.issue).date().isoformat(), "resort": row.resort,
+             "season": row.season, **{c: round(float(getattr(row, c)), 3) for c in cols}}
+            for row in e.itertuples()]
+
+
+def by_resort(weekly_scored: pd.DataFrame) -> list[dict]:
+    """Per resort: EMOS error against NBM and the raw ensemble, and how often its range held."""
+    cases = _emos_rows(weekly_scored)[["resort", "issue"]]
+    same = weekly_scored.merge(cases, on=["resort", "issue"])  # same weeks for every method
+    crps = same.pivot_table(index="resort", columns="method", values="crps", aggfunc="mean")
+    e = _emos_rows(weekly_scored)
+    inside = ((e["obs"] >= e["q10"]) & (e["obs"] <= e["q90"])).groupby(e["resort"]).mean()
+    out = []
+    for key in crps.index:
+        row = {"resort": key, "name": RESORTS_BY_KEY[key].name, "weeks": int((e["resort"] == key).sum()),
+               "inside": round(float(inside[key]), 3)}
+        for m in ("emos", "ncep_nbm_conus", "ensemble"):
+            if m in crps:
+                row[m] = round(float(crps.loc[key, m]), 3)
+        out.append(row)
+    return out
+
+
+def published_record(conn: sqlite3.Connection, forecast_dir: Path, today: date) -> list[dict]:
+    """Frozen forecasts whose week is over, graded against SNOTEL once all 7 days are in."""
+    out = []
+    for path in sorted(forecast_dir.glob("*.json")):
+        f = json.loads(path.read_text())
+        if date.fromisoformat(f["week_end"]) >= today:
+            continue
+        for r in f["resorts"]:
+            if not r.get("ok"):
+                continue
+            obs = store.read(conn, "SELECT date, swe_new_in FROM snotel_daily WHERE triplet = ? "
+                             "AND date BETWEEN ? AND ?",
+                             (RESORTS_BY_KEY[r["resort"]].triplet, f["week_start"], f["week_end"]))
+            if len(obs) < 7 or obs["swe_new_in"].isna().any():
+                continue
+            y = float(obs["swe_new_in"].sum())
+            out.append({"issue": f["issued"], "resort": r["name"], "q10": r["q10"],
+                        "q50": r["q50"], "q90": r["q90"], "obs": round(y, 2),
+                        "crps": round(float(emos.crps_censored_normal(r["mu"], r["sigma"], y)), 3)})
+    return out
+
+
+MIN_NORMAL_YEARS = 10  # fewer complete winters than this and the "normal" band is not drawn
+
+
+def _water_year(d: pd.Series) -> pd.Series:
+    """Water year ending Sep 30: Oct 2025 to Sep 2026 is 2026."""
+    return d.dt.year + (d.dt.month >= 10).astype(int)
+
+
+def snowpack(conn: sqlite3.Connection, today: date) -> dict:
+    """Daily snowpack per water year at each station, plus the normal range for each day.
+
+    Readings are indexed by day of the water year (Oct 1 = 0). Values are the pillow's snow
+    water (in.) and the snow depth (in.), as reported; no forecast is involved.
+    """
+    current = today.year + (today.month >= 10)
+    out = {}
+    for r in RESORTS:
+        df = store.read(conn, "SELECT date, wteq, snwd FROM snotel_daily WHERE triplet = ? "
+                              "AND date <= ? ORDER BY date", (r.triplet, today.isoformat()))
+        df["date"] = pd.to_datetime(df["date"])
+        df["wy"] = _water_year(df["date"])
+        df["day"] = (df["date"] - pd.to_datetime((df["wy"] - 1).astype(str) + "-10-01")).dt.days
+        swe = df.pivot(index="day", columns="wy", values="wteq").reindex(range(366))
+        depth = df.pivot(index="day", columns="wy", values="snwd").reindex(range(366))
+        years = [int(y) for y in swe.columns if swe[y].notna().sum() >= 30]
+        complete = [y for y in years if y < current and swe[y].notna().sum() >= 300]
+        normals = None
+        if len(complete) >= MIN_NORMAL_YEARS:
+            past = swe[complete]
+            q = past.quantile([0.1, 0.25, 0.5, 0.75, 0.9], axis=1).T
+            normals = {"first": min(complete), "last": max(complete), "years": len(complete),
+                       **{k: _arr(q[p]) for k, p in
+                          zip(("p10", "p25", "p50", "p75", "p90"), q.columns, strict=True)},
+                       "mean": _arr(past.mean(axis=1))}
+        seen = df.dropna(subset=["wteq"])
+        last = seen.iloc[-1] if len(seen) else None
+        now = None
+        if last is not None and int(last["wy"]) == current:
+            day = int(last["day"])
+            now = {"date": last["date"].date().isoformat(), "day": day,
+                   "swe": round(float(last["wteq"]), 1),
+                   "depth": None if pd.isna(last["snwd"]) else round(float(last["snwd"]))}
+            if normals is not None:
+                on_day = swe.loc[day, complete].dropna()
+                med = float(on_day.median())
+                peaks = swe[complete].max()
+                now |= {"pct_median": round(now["swe"] / med, 3) if med > 0 else None,
+                        "percentile": round(float((on_day < now["swe"]).mean()), 3),
+                        "median_peak": round(float(peaks.median()), 1),
+                        "median_peak_day": int(np.median(swe[complete].idxmax()))}
+        out[r.key] = {"name": r.name, "station": r.station_name, "elev_ft": r.elev_ft,
+                      "proxy": r.proxy, "now": now, "normals": normals,
+                      "swe": {str(y): _arr(swe[y]) for y in years},
+                      "depth": {str(y): _arr(depth[y], 0) for y in years}}
+    return {"current": current, "resorts": out}
+
+
+def _arr(s: pd.Series, nd: int = 1) -> list[float | int | None]:
+    """Rounded, with whole numbers written as ints (most summer days are 0) to keep the page small."""
+    out: list[float | int | None] = []
+    for v in s:
+        if pd.isna(v):
+            out.append(None)
+        else:
+            x = round(float(v), nd)
+            out.append(int(x) if x == int(x) else x)
+    return out
+
+
+def build(forecast_dir: Path, reports: Path, data: Path, out_dir: Path,
+          conn: sqlite3.Connection, today: date | None = None) -> Path:
+    today = today or date.today()
+    weekly_scored = pd.read_parquet(data / "weekly_scored.parquet")
+    payload = {
+        "forecast": latest_forecast(forecast_dir),
+        "leaderboard": leaderboard(pd.read_csv(reports / "weekly_summary.csv")),
+        "calibration": calibration(weekly_scored),
+        "history": history(weekly_scored),
+        "by_resort": by_resort(weekly_scored),
+        "published": published_record(conn, forecast_dir, today),
+        "snowpack": snowpack(conn, today),
+        "built": today.isoformat(),
+    }
+    template = resources.files("snowcast").joinpath("templates/index.html").read_text()
+    # Embedded as JSON inside a <script type="application/json"> block; "</" is escaped so the
+    # data can never close the tag.
+    blob = json.dumps(payload).replace("</", "<\\/")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "data.json").write_text(json.dumps(payload, indent=1) + "\n")  # for `pnpm dev`
+    path = out_dir / "index.html"
+    path.write_text(template.replace("__SNOWCAST_DATA__", blob))
+    return path
