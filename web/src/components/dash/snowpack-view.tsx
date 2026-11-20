@@ -411,6 +411,7 @@ function Season({ d, pack, compare }: { d: Payload; pack: StationPack; compare: 
   }
   const now = pack.now
   const unit = measure === "swe" ? "water" : "depth"
+  const reading = now ? (measure === "swe" ? now.swe : now.depth) : null
   return (
     <Card>
       <CardHeader>
@@ -430,14 +431,14 @@ function Season({ d, pack, compare }: { d: Payload; pack: StationPack; compare: 
       <CardContent className="grid gap-4">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Kpi label={`Snowpack ${now ? fmtShort(now.date) : ""}`}
-               value={now ? `${(measure === "swe" ? now.swe : now.depth ?? 0).toFixed(1)}″` : "–"} unit={unit}
-               note={measure === "swe" && now?.depth !== null && now ? `${now.depth}″ of snow on the ground` : "Latest station reading"} />
-          <Kpi label="Share of median" value={now?.pct_median ? pct(now.pct_median) : "–"}
+               value={reading != null ? `${reading.toFixed(1)}″` : "–"} unit={reading != null ? unit : undefined}
+               note={reading == null ? "No reading from the station" : measure === "swe" && now?.depth != null ? `${now.depth}″ of snow on the ground` : "Latest station reading"} />
+          <Kpi label="Share of median" value={now?.pct_median != null ? pct(now.pct_median) : "–"}
                note={N ? `For ${now ? fmtShort(now.date) : "today"}, snow water` : "Record too short"} />
-          <Kpi label="Rank" value={now?.percentile !== undefined ? ordinal(Math.round(now.percentile * 100)) : "–"} unit={now?.percentile !== undefined ? "percentile" : undefined}
+          <Kpi label="Rank" value={now?.percentile != null ? ordinal(Math.round(now.percentile * 100)) : "–"} unit={now?.percentile != null ? "percentile" : undefined}
                note={N ? `Among ${N.years} winters on this date` : "Record too short"} />
-          <Kpi label="Median peak" value={now?.median_peak !== undefined ? `${now.median_peak.toFixed(1)}″` : "–"} unit="water"
-               note={now?.median_peak_day !== undefined ? `Usually around ${fmtSeasonDay(now.median_peak_day)}` : "Record too short"} />
+          <Kpi label="Median peak" value={now?.median_peak != null ? `${now.median_peak.toFixed(1)}″` : "–"} unit="water"
+               note={now?.median_peak_day != null ? `Usually around ${fmtSeasonDay(now.median_peak_day)}` : "Record too short"} />
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
           {lines.map((y, i) => (
