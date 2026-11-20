@@ -19,6 +19,7 @@ from .config import (
     RESORTS_BY_KEY,
     data_dir,
     forecasts_dir,
+    outlooks_dir,
     reports_dir,
     site_dir,
 )
@@ -77,8 +78,21 @@ def make_forecast(args: argparse.Namespace) -> None:
     print(f"wrote {path}")
 
 
+def make_outlook(args: argparse.Namespace) -> None:
+    path = outlooks_dir() / f"{(args.date or date.today()).isoformat()}.json"
+    if path.exists():
+        print(f"{path} already exists; outlooks are not rewritten")
+        return
+    outlook = live.make_outlook(_db(), today=args.date)
+    path = live.freeze(outlook, outlooks_dir())
+    for r in outlook["resorts"]:
+        print(f"  {r['name']:10s} " + (f"{r['q50']:.2f} in." if r["ok"] else r["reason"]))
+    print(f"wrote {path}")
+
+
 def build_site(args: argparse.Namespace) -> None:
-    path = site_mod.build(forecasts_dir(), reports_dir(), data_dir(), site_dir(), _db())
+    path = site_mod.build(forecasts_dir(), reports_dir(), data_dir(), site_dir(), _db(),
+                          outlook_dir=outlooks_dir())
     print(f"wrote {path}")
 
 
@@ -112,6 +126,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--date", type=date.fromisoformat, default=None,
                    help="pretend today is this date (default: today)")
     p.add_argument("--force", action="store_true", help="overwrite an already frozen forecast")
+    p = add("outlook", make_outlook, "save today's outlook for the next 7 days (daily)")
+    p.add_argument("--date", type=date.fromisoformat, default=None,
+                   help="pretend today is this date (default: today)")
     add("site", build_site, "build the static web page from the latest forecast")
 
     args = parser.parse_args(argv)

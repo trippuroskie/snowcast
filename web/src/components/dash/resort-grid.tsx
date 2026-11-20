@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react"
 import { useMemo, useState } from "react"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
-import { isOk, type Payload } from "@/types"
+import { isOk, type Forecast, type Payload } from "@/types"
 import { RangeBar } from "./range-bar"
 
 /** num: right-aligned number; w: column width; wide: hidden on narrow screens. */
@@ -27,9 +27,10 @@ const num = (v: number | null, digits = 1) => (v === null ? <span className="tex
 ))
 
 /** One row per resort: snowpack now, last winter on the same date, share of median, next 7 days. */
-export function ResortGrid({ d, selected, onSelect }: { d: Payload; selected: string; onSelect: (k: string) => void }) {
+/** `src` supplies the forecast column: the daily outlook or the frozen weekly forecast. */
+export function ResortGrid({ d, src, selected, onSelect }: { d: Payload; src: Forecast; selected: string; onSelect: (k: string) => void }) {
   const cur = d.snowpack.current
-  const rows = useMemo<Row[]>(() => d.forecast.resorts.map((r) => {
+  const rows = useMemo<Row[]>(() => src.resorts.map((r) => {
     const p = d.snowpack.resorts[r.resort]
     const now = p?.now ?? null
     return {
@@ -39,7 +40,7 @@ export function ResortGrid({ d, selected, onSelect }: { d: Payload; selected: st
       pctMedian: now?.pct_median ?? null,
       q: isOk(r) ? { q10: r.q10, q25: r.q25, q50: r.q50, q75: r.q75, q90: r.q90 } : null,
     }
-  }), [d, cur])
+  }), [d, src, cur])
   const max = Math.max(1, ...rows.map((r) => r.q?.q90 ?? 0)) * 1.05
 
   const columns = useMemo<ColumnDef<Row>[]>(() => [
@@ -73,7 +74,7 @@ export function ResortGrid({ d, selected, onSelect }: { d: Payload; selected: st
       },
     },
     {
-      id: "next", header: "This week", accessorFn: (r) => r.q?.q50 ?? null, meta: { num: true, w: "sm:w-60" },
+      id: "next", header: src === d.outlook ? "Next 7 days" : "This week", accessorFn: (r) => r.q?.q50 ?? null, meta: { num: true, w: "sm:w-60" },
       sortingFn: (a, b) => (a.original.q?.q50 ?? -1) - (b.original.q?.q50 ?? -1),
       cell: ({ row: { original: r } }) => r.q ? (
         <div className="ml-auto flex items-center justify-end gap-3">
@@ -85,7 +86,7 @@ export function ResortGrid({ d, selected, onSelect }: { d: Payload; selected: st
         </div>
       ) : <span className="text-muted-foreground">–</span>,
     },
-  ], [max])
+  ], [max, src, d.outlook])
 
   const [sorting, setSorting] = useState<SortingState>([])
   const table = useReactTable({

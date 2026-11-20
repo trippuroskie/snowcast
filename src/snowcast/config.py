@@ -100,6 +100,11 @@ def forecasts_dir() -> Path:
     return Path(os.environ.get("SNOWCAST_FORECASTS", "forecasts")).resolve()
 
 
+def outlooks_dir() -> Path:
+    """Daily outlooks for the next 7 days, one JSON per morning (committed, never rewritten)."""
+    return Path(os.environ.get("SNOWCAST_OUTLOOKS", "outlooks")).resolve()
+
+
 def site_dir() -> Path:
     """Generated static site (build output)."""
     return Path(os.environ.get("SNOWCAST_SITE", "site")).resolve()

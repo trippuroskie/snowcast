@@ -1,4 +1,5 @@
-"""This week's forecast: latest model runs, EMOS fit on every scored week, frozen to JSON.
+"""This week's forecast and the daily outlook: latest model runs, EMOS fit on every scored week,
+frozen to JSON.
 
 A forecast is issued on a Thursday for the Friday to Thursday total, the same case the backtest
 scores. Once written, a forecast file is never changed, so the live season can be graded
@@ -116,8 +117,23 @@ def resort_forecast(resort: Resort, totals: dict[str, float | None], fit: emos.E
 
 
 def make_forecast(conn: sqlite3.Connection, today: date | None = None, log=print) -> dict:
+    """The graded weekly forecast: issued Thursday for the Friday to Thursday total."""
+    issue, start, end = issue_week(today or date.today())
+    return _make(conn, issue, start, end, log)
+
+
+def make_outlook(conn: sqlite3.Connection, today: date | None = None, log=print) -> dict:
+    """The daily outlook: the next 7 days from today's latest runs.
+
+    Same models, leads (1-7 days) and EMOS fit as the weekly forecast, so it is the weekly
+    forecast re-issued each morning. It is saved for the record but not graded on the page.
+    """
     today = today or date.today()
-    issue, start, end = issue_week(today)
+    return {"kind": "outlook", **_make(conn, today, today + timedelta(days=1),
+                                       today + timedelta(days=7), log)}
+
+
+def _make(conn: sqlite3.Connection, issue: date, start: date, end: date, log=print) -> dict:
     fit = fit_emos(training_cases(conn))
     resorts = []
     # From the day before the issue, so the snowpack chart bridges SNOTEL's one-day reporting lag.
