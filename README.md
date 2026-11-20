@@ -117,17 +117,30 @@ uv run pytest
 
 # this week's forecast and the web page
 uv run snowcast forecast     # Thursday: freeze this week's EMOS forecast to forecasts/YYYY-MM-DD.json
-uv run snowcast site         # build site/index.html (static; terrain map, cards, track record)
+uv run snowcast site         # build site/index.html (static; terrain map, dashboard, track record)
+
+# changing the page itself (React + Tailwind + shadcn/ui, in web/)
+pnpm --dir web install
+pnpm --dir web dev           # live preview against site/data.json from the last `snowcast site`
+pnpm --dir web build         # rebuilds src/snowcast/templates/index.html (committed)
 ```
 
 **Forecasts are frozen.** `snowcast forecast` takes each model's latest run for the coming Friday
 to Thursday, fits EMOS on every scored week, and writes one JSON per Thursday into `forecasts/`
-(committed). It refuses to overwrite a published week (`--force` only for fixing a mistake before
+(committed), including each model's daily values for the snowpack chart. It refuses to overwrite a published week (`--force` only for fixing a mistake before
 publishing), so the live season is graded against what was actually shown. The page grades each
 frozen forecast against SNOTEL once its week is over and all 7 days are in.
 
-**The web page** is one static HTML file with its data embedded. The terrain map uses USGS
-shaded relief and topo tiles (public domain) via MapLibre. Each resort's circle sits at its
+**The web page** is one static HTML file with its data embedded, so it can be served from
+anywhere or opened from disk. It is a small dashboard with four tabs: this week (KPIs, terrain
+map, resort table, per-resort detail), snowpack (the station's snowpack with each model's raw
+projection for the week, a model comparison table with CSV download, and this winter against
+past winters with the 2001-2026 normal range), track record (every method replayed, Snowcast vs NBM by
+resort, a week-by-week replay, forecast vs observed) and how it works. The front end lives in
+`web/` (Vite, React, Tailwind, shadcn/ui, Recharts, MapLibre) and builds into one file that is
+committed as the Python template, so the server only needs Python, not Node. The terrain map
+uses USGS shaded relief and topo tiles (public domain); they are the only thing the page loads
+from outside. Each resort's circle sits at its
 SNOTEL station, the point the forecast is for: the page doesn't draw a snowfall surface between
 stations, because station snow can differ from the surrounding slopes by ±75%
 ([research notes](docs/forecasting-challenges.md)). Snow depth is shown only as a rough range
@@ -136,6 +149,24 @@ stations, because station snow can differ from the surrounding slopes by ±75%
 Data goes to `./data` (SQLite + Parquet cache, not committed). Override it with
 `SNOWCAST_DATA` and `SNOWCAST_REPORTS`. Settled months of forecasts are cached, so re-runs only
 fetch the last few weeks.
+
+## Deployment
+
+The page is live at <https://snowcast-ten.vercel.app> (public). It runs without a server:
+
+- **`.github/workflows/update.yml`** runs daily at 05:30 Mountain (12:30 UTC). It downloads the
+  SQLite database from the `state` release, refreshes the last 45 days of SNOTEL, builds the page
+  and deploys `index.html` to the Vercel project `snowcast` with `vercel deploy --prod`. On
+  Thursdays it also issues the week's forecast, commits `forecasts/YYYY-MM-DD.json` and saves a
+  dated copy of the database to the release. Run it by hand from the Actions tab; tick
+  "forecast" to issue a missed week on another day.
+- **`.github/workflows/ci.yml`** runs ruff, pytest and the web build on each push, and fails if
+  the committed page template doesn't match what `web/` builds.
+- **State:** the `state` release holds `snowcast.sqlite.gz` (overwritten daily) and
+  `weekly_scored.parquet`. The backtest still runs on a laptop; after a new backtest, upload the
+  new scores with `gh release upload state data/weekly_scored.parquet --clobber`.
+- **Settings:** secret `VERCEL_TOKEN`; variables `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`. GitHub
+  emails the repo owner when a scheduled run fails.
 
 ## Data credits
 

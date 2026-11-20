@@ -1,0 +1,152 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+/* Latin subsets only: the page is inlined into one file, so every font byte counts. */
+@font-face {
+  font-family: "Geist Variable"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2-variations");
+}
+@font-face {
+  font-family: "Geist Mono Variable"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url("@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2") format("woff2-variations");
+}
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --color-viz-1: var(--viz-1);
+  --color-viz-2: var(--viz-2);
+  --color-band-80: var(--band-80);
+  --color-band-50: var(--band-50);
+  --color-viz-muted: var(--viz-muted);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+}
+
+/* Cool, slightly blue neutrals; blue is the single data accent, orange marks misses. */
+:root {
+  --background: oklch(0.975 0.004 240);
+  --foreground: oklch(0.2 0.02 250);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.2 0.02 250);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.2 0.02 250);
+  --primary: #2a78d6;
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.955 0.006 240);
+  --secondary-foreground: oklch(0.25 0.02 250);
+  --muted: oklch(0.955 0.006 240);
+  --muted-foreground: oklch(0.5 0.015 250);
+  --accent: oklch(0.95 0.012 240);
+  --accent-foreground: oklch(0.25 0.02 250);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.91 0.008 240);
+  --input: oklch(0.91 0.008 240);
+  --ring: #2a78d6;
+  --radius: 0.625rem;
+  --viz-1: #2a78d6;
+  --viz-2: #eb6834;
+  --band-80: #cde2fb;
+  --band-50: #86b6ef;
+  --viz-muted: oklch(0.83 0.01 250);
+  /* categorical slots, fixed order (validated reference palette) */
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300;
+  --normal-90: oklch(0.93 0.008 250);
+  --normal-50: oklch(0.86 0.012 250);
+  --chart-1: var(--viz-1);
+  --chart-2: var(--viz-2);
+  --chart-3: var(--viz-muted);
+  --chart-4: #1baf7a;
+  --chart-5: #6250d6;
+}
+
+.dark {
+  --background: oklch(0.17 0.012 250);
+  --foreground: oklch(0.96 0.004 240);
+  --card: oklch(0.21 0.014 250);
+  --card-foreground: oklch(0.96 0.004 240);
+  --popover: oklch(0.23 0.014 250);
+  --popover-foreground: oklch(0.96 0.004 240);
+  --primary: #3987e5;
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.26 0.014 250);
+  --secondary-foreground: oklch(0.96 0.004 240);
+  --muted: oklch(0.26 0.014 250);
+  --muted-foreground: oklch(0.72 0.012 250);
+  --accent: oklch(0.28 0.02 250);
+  --accent-foreground: oklch(0.96 0.004 240);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: #3987e5;
+  --viz-1: #3987e5;
+  --viz-2: #d95926;
+  --band-80: #184f95;
+  --band-50: #2a78d6;
+  --viz-muted: oklch(0.42 0.015 250);
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #0ca30c;
+  --normal-90: oklch(0.27 0.014 250);
+  --normal-50: oklch(0.34 0.018 250);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
+.maplibregl-ctrl-attrib { font-size: 10px; }
+
+/* Map pins: dark discs with the median; the selected one turns blue. */
+.snow-pin {
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 9999px; border: 2px solid #fff; background: oklch(0.24 0.03 250 / 0.92);
+  color: #fff; cursor: pointer; box-shadow: 0 2px 10px rgb(0 0 0 / 0.35);
+  transition: background-color .15s, transform .15s;
+}
+.snow-pin:hover { transform: scale(1.06); }
+.snow-pin[data-active="true"] { background: var(--viz-1); z-index: 2; }
+.snow-pin-v { font: 600 14px/1 var(--font-mono); }
+.snow-pin-label {
+  position: absolute; top: 100%; margin-top: 4px; white-space: nowrap; padding: 1px 6px;
+  border-radius: 6px; background: rgb(255 255 255 / 0.92); color: #13202e;
+  font: 600 11px/1.5 var(--font-sans); box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
+}
