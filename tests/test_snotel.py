@@ -60,3 +60,25 @@ def test_parse_daily_fills_missing_days_and_elements():
     assert len(df) == 3
     assert np.isnan(df.loc["2025-01-02", "wteq"])
     assert df["prec"].isna().all()
+
+
+def test_ingest_window_does_not_blank_the_first_day(tmp_path, monkeypatch):
+    # A short refresh window must keep the stored new snow on its first day: the reading from the
+    # day before is fetched as a lead-in and dropped.
+    import argparse
+
+    from snowcast import cli, store
+
+    monkeypatch.setenv("SNOWCAST_DATA", str(tmp_path))
+    readings = raw([10.0, 10.0, 11.0, 11.5, 11.5], start="2025-01-01")
+
+    def fake_fetch(triplet, begin, end):
+        return readings.loc[pd.Timestamp(begin):pd.Timestamp(end)]
+
+    monkeypatch.setattr(cli.snotel, "fetch_daily", fake_fetch)
+    args = argparse.Namespace(start=date(2025, 1, 3), end=date(2025, 1, 5), resort=["alta"])
+    cli.ingest_snotel(args)
+    conn = store.connect(tmp_path / "snowcast.sqlite")
+    got = store.read(conn, "SELECT date, swe_new_in FROM snotel_daily ORDER BY triplet, date")
+    assert got["date"].min() == pd.Timestamp("2025-01-03")
+    assert got.groupby("date")["swe_new_in"].first().tolist() == [1.0, 0.5, 0.0]
