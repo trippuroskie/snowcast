@@ -158,8 +158,9 @@ The page is live at <https://snowcast-ten.vercel.app> (public). It runs without 
   SQLite database from the `state` release, refreshes the last 45 days of SNOTEL, builds the page
   and deploys `index.html` to the Vercel project `snowcast` with `vercel deploy --prod`. On
   Thursdays it also issues the week's forecast, commits `forecasts/YYYY-MM-DD.json` and saves a
-  dated copy of the database to the release. Run it by hand from the Actions tab; tick
-  "forecast" to issue a missed week on another day.
+  dated copy of the database to the release. Run it by hand from the Actions tab to retry a
+  failed run; a missed Thursday can only be retried the same day, because a later forecast
+  would see newer model runs than one issued on Thursday.
 - **`.github/workflows/ci.yml`** runs ruff, pytest and the web build on each push, and fails if
   the committed page template doesn't match what `web/` builds.
 - **State:** the `state` release holds `snowcast.sqlite.gz` (overwritten daily) and

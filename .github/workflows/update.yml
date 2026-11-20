@@ -5,12 +5,8 @@ name: Update
 on:
   schedule:
     - cron: "30 12 * * *"  # 05:30 MST / 06:30 MDT
+  # Run by hand from the Actions tab, e.g. to retry a failed Thursday run (same day only).
   workflow_dispatch:
-    inputs:
-      forecast:
-        description: "Issue this week's forecast if it is not frozen yet (any day)"
-        type: boolean
-        default: false
 
 permissions:
   contents: write  # commit frozen forecasts, read and write the state release
@@ -47,7 +43,9 @@ jobs:
         id: forecast
         run: |
           issue=$(uv run python -c "from datetime import date; from snowcast.live import issue_week; print(issue_week(date.today())[0])")
-          if [ "$(date +%u)" = 4 ] || [ "${{ inputs.forecast }}" = true ]; then
+          # Thursdays only: a forecast made later would be labelled with Thursday's date but use
+          # newer model runs, which would flatter the track record.
+          if [ "$(date +%u)" = 4 ]; then
             if [ -f "forecasts/$issue.json" ]; then
               echo "forecast $issue is already frozen"
             else
