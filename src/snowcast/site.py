@@ -128,29 +128,52 @@ def _water_year(d: pd.Series) -> pd.Series:
     return d.dt.year + (d.dt.month >= 10).astype(int)
 
 
+def _station_series(conn: sqlite3.Connection, triplet: str,
+                    today: date) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Snow water and depth by day of water year (rows) and water year (columns), plus the raw rows."""
+    df = store.read(conn, "SELECT date, wteq, snwd FROM snotel_daily WHERE triplet = ? "
+                          "AND date <= ? ORDER BY date", (triplet, today.isoformat()))
+    df["date"] = pd.to_datetime(df["date"])
+    df["wy"] = _water_year(df["date"])
+    df["day"] = (df["date"] - pd.to_datetime((df["wy"] - 1).astype(str) + "-10-01")).dt.days
+    swe = df.pivot(index="day", columns="wy", values="wteq").reindex(range(366))
+    depth = df.pivot(index="day", columns="wy", values="snwd").reindex(range(366))
+    return swe, depth, df
+
+
 def snowpack(conn: sqlite3.Connection, today: date) -> dict:
     """Daily snowpack per water year at each station, plus the normal range for each day.
 
     Readings are indexed by day of the water year (Oct 1 = 0). Values are the pillow's snow
-    water (in.) and the snow depth (in.), as reported; no forecast is involved.
+    water (in.) and the snow depth (in.), as reported; no forecast is involved. A resort whose
+    station has a short record (Alta) borrows its longer-record neighbour for the winters its own
+    station lacks and for the normal; those winters are listed in `borrowed`.
     """
     current = today.year + (today.month >= 10)
     out = {}
     for r in RESORTS:
-        df = store.read(conn, "SELECT date, wteq, snwd FROM snotel_daily WHERE triplet = ? "
-                              "AND date <= ? ORDER BY date", (r.triplet, today.isoformat()))
-        df["date"] = pd.to_datetime(df["date"])
-        df["wy"] = _water_year(df["date"])
-        df["day"] = (df["date"] - pd.to_datetime((df["wy"] - 1).astype(str) + "-10-01")).dt.days
-        swe = df.pivot(index="day", columns="wy", values="wteq").reindex(range(366))
-        depth = df.pivot(index="day", columns="wy", values="snwd").reindex(range(366))
+        swe, depth, df = _station_series(conn, r.triplet, today)
         years = [int(y) for y in swe.columns if swe[y].notna().sum() >= 30]
-        complete = [y for y in years if y < current and swe[y].notna().sum() >= 300][-NORMAL_YEARS:]
+        is_complete = lambda s, y: y < current and s[y].notna().sum() >= 300  # noqa: E731
+        borrowed: list[int] = []
+        clim_name = None
+        norm_swe = swe
+        if r.climatology_triplet != r.triplet:
+            c_swe, c_depth, _ = _station_series(conn, r.climatology_triplet, today)
+            clim_name = next(x.station_name for x in RESORTS if x.triplet == r.climatology_triplet)
+            for y in [int(y) for y in c_swe.columns if is_complete(c_swe, y)]:
+                if y not in swe.columns or not is_complete(swe, y):
+                    swe[y], depth[y] = c_swe[y], c_depth[y]
+                    borrowed.append(y)
+            years = sorted({*years, *borrowed})
+            norm_swe = c_swe
+        norm_years = [int(y) for y in norm_swe.columns if is_complete(norm_swe, y)][-NORMAL_YEARS:]
         normals = None
-        if len(complete) >= MIN_NORMAL_YEARS:
-            past = swe[complete]
+        if len(norm_years) >= MIN_NORMAL_YEARS:
+            past = norm_swe[norm_years]
             q = past.quantile([0.1, 0.25, 0.5, 0.75, 0.9], axis=1).T
-            normals = {"first": min(complete), "last": max(complete), "years": len(complete),
+            normals = {"first": min(norm_years), "last": max(norm_years), "years": len(norm_years),
+                       "station": clim_name or r.station_name,
                        **{k: _arr(q[p]) for k, p in
                           zip(("p10", "p25", "p50", "p75", "p90"), q.columns, strict=True)},
                        "mean": _arr(past.mean(axis=1))}
@@ -163,15 +186,16 @@ def snowpack(conn: sqlite3.Connection, today: date) -> dict:
                    "swe": round(float(last["wteq"]), 1),
                    "depth": None if pd.isna(last["snwd"]) else round(float(last["snwd"]))}
             if normals is not None:
-                on_day = swe.loc[day, complete].dropna()
+                on_day = norm_swe.loc[day, norm_years].dropna()
                 med = float(on_day.median())
-                peaks = swe[complete].max()
+                peaks = norm_swe[norm_years].max()
                 now |= {"pct_median": round(now["swe"] / med, 3) if med > 0 else None,
                         "percentile": round(float((on_day < now["swe"]).mean()), 3),
                         "median_peak": round(float(peaks.median()), 1),
-                        "median_peak_day": int(np.median(swe[complete].idxmax()))}
+                        "median_peak_day": int(np.median(norm_swe[norm_years].idxmax()))}
         out[r.key] = {"name": r.name, "station": r.station_name, "elev_ft": r.elev_ft,
                       "proxy": r.proxy, "now": now, "normals": normals,
+                      "borrowed": {"station": clim_name, "years": sorted(borrowed)} if borrowed else None,
                       "swe": {str(y): _arr(swe[y]) for y in years},
                       "depth": {str(y): _arr(depth[y], 0) for y in years}}
     return {"current": current, "resorts": out}
