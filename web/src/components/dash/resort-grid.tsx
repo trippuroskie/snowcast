@@ -73,7 +73,7 @@ export function ResortGrid({ d, selected, onSelect }: { d: Payload; selected: st
       },
     },
     {
-      id: "next", header: "Next 7 days", accessorFn: (r) => r.q?.q50 ?? null, meta: { num: true, w: "sm:w-60" },
+      id: "next", header: "This week", accessorFn: (r) => r.q?.q50 ?? null, meta: { num: true, w: "sm:w-60" },
       sortingFn: (a, b) => (a.original.q?.q50 ?? -1) - (b.original.q?.q50 ?? -1),
       cell: ({ row: { original: r } }) => r.q ? (
         <div className="ml-auto flex items-center justify-end gap-3">
