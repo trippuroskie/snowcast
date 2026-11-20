@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, XAxis, YAxis } from "recharts"
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -22,6 +23,7 @@ const peakOf = (s: (number | null)[] | undefined) => Math.max(0, ...((s ?? []).f
 const PAST_COLORS = ["var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", "#8b5cf6", "#06b6d4", "var(--s6)", "#a16207", "#f43f5e", "#64748b"]
 const PICKABLE_YEARS = 20
 const TOP_N = 5
+const PHONE_ROWS = 5 // leaderboard rows on phones before "Show top 10"
 
 /** Day of the water year (Oct 1 = 0) for an ISO date. */
 function seasonDay(iso: string, wy: number) {
@@ -29,7 +31,7 @@ function seasonDay(iso: string, wy: number) {
   return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(wy - 1, 9, 1)) / 86_400_000)
 }
 
-type Zoom = "season" | "now"
+type Zoom = "season" | "month" | "week"
 
 export function Overview({ d, resort, onResort }: { d: Payload; resort: string; onResort: (k: string) => void }) {
   const F = d.forecast
@@ -44,9 +46,9 @@ export function Overview({ d, resort, onResort }: { d: Payload; resort: string; 
   return (
     <div className="grid gap-4">
       <ToggleGroup type="single" variant="outline" value={resort} onValueChange={(v) => v && onResort(v)}
-                   className="flex-wrap justify-start" aria-label="Resort">
+                   className="-mx-4 flex-nowrap justify-start overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0" aria-label="Resort">
         {F.resorts.map((r) => (
-          <ToggleGroupItem key={r.resort} value={r.resort} className="px-4">{r.name}</ToggleGroupItem>
+          <ToggleGroupItem key={r.resort} value={r.resort} className="shrink-0 px-3 sm:px-4">{r.name}</ToggleGroupItem>
         ))}
       </ToggleGroup>
 
@@ -90,12 +92,12 @@ function Stats({ d, pack, src, fc, weekly }: { d: Payload; pack: StationPack; sr
         : "This station's record is too short for a median.",
     },
     {
-      label: "vs last winter",
+      label: "vs last winter", short: "vs last yr",
       value: diff === null ? "–" : `${diff >= 0 ? "+" : "−"}${Math.abs(diff).toFixed(1)}`, unit: diff === null ? undefined : "in",
       note: last !== null ? `${last.toFixed(1)} in on this date in ${wyLabel(d.snowpack.current - 1)}.` : "No reading on this date last winter.",
     },
     {
-      label: daily ? "Next 7 days" : `Forecast ${fmtShort(src.week_start)}–${fmtShort(src.week_end)}`,
+      label: daily ? "Next 7 days" : `Forecast ${fmtShort(src.week_start)}–${fmtShort(src.week_end)}`, short: daily ? "Next 7d" : "This week",
       value: fc && isOk(fc) ? fc.q50.toFixed(1) : "–", unit: fc && isOk(fc) ? "in" : undefined,
       note: fc && isOk(fc)
         ? <>
@@ -109,9 +111,25 @@ function Stats({ d, pack, src, fc, weekly }: { d: Payload; pack: StationPack; sr
     },
   ]
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {items.map((k) => <Kpi key={k.label} label={k.label} value={k.value} unit={k.unit} note={k.note} />)}
-    </div>
+    <>
+      {/* Phones: the four numbers in one compact strip. */}
+      <Card className="grid grid-cols-4 gap-0 divide-x py-3 sm:hidden">
+        {items.map((k) => (
+          <div key={k.label} className="flex min-w-0 flex-col items-center gap-0.5 px-1 text-center">
+            <span className="flex items-center text-[11px] font-medium leading-tight text-muted-foreground">
+              {"short" in k ? k.short : k.label}
+              <InfoTip label={`About ${k.label}`} className="-mr-1 size-4">{k.note}</InfoTip>
+            </span>
+            <span className="text-xl font-semibold tracking-tight tabular-nums">
+              {k.value}{k.unit && <span className="ml-0.5 text-xs font-normal text-muted-foreground">{k.unit}</span>}
+            </span>
+          </div>
+        ))}
+      </Card>
+      <div className="hidden gap-3 sm:grid sm:grid-cols-2 lg:grid-cols-4">
+        {items.map((k) => <Kpi key={k.label} label={k.label} value={k.value} unit={k.unit} note={k.note} />)}
+      </div>
+    </>
   )
 }
 
@@ -149,9 +167,15 @@ function SeasonChart({ d, pack, src, fc }: { d: Payload; pack: StationPack; src:
     return { start, end, base, q10: fc.q10, q50: fc.q50, q90: fc.q90 }
   }, [now, fc, thisYear, src.week_start, src.week_end, cur])
 
-  const [lo, hi] = zoom === "season" || !now
-    ? [0, SEASON_DAYS - 1]
-    : [Math.max(0, now.day - 45), Math.min(SEASON_DAYS - 1, (proj?.end ?? now.day) + 21)]
+  // Month: six weeks back, three ahead. Week: the forecast week with a few days either side.
+  const [lo, hi] = zoom === "season" || !now ? [0, SEASON_DAYS - 1]
+    : zoom === "month" ? [Math.max(0, now.day - 45), Math.min(SEASON_DAYS - 1, (proj?.end ?? now.day) + 21)]
+    : [Math.max(0, (proj?.start ?? now.day - 7) - 4), Math.min(SEASON_DAYS - 1, (proj?.end ?? now.day + 7) + 2)]
+  const [hover, setHover] = useState<number | null>(null)
+  const onPoint = (e: { isTooltipActive?: boolean; activeTooltipIndex?: unknown }) => {
+    const i = Number(e.activeTooltipIndex)
+    if (e.isTooltipActive && Number.isInteger(i)) setHover(i)
+  }
 
   const data = useMemo(() => {
     const rows = []
@@ -173,6 +197,20 @@ function SeasonChart({ d, pack, src, fc }: { d: Payload; pack: StationPack; src:
     return rows
   }, [lo, hi, thisYear, shown, pack, N, proj])
 
+  // Zoomed to a week the lines sit close together, so fit the y axis to what's visible.
+  const yDomain = useMemo<[number, number] | undefined>(() => {
+    if (zoom !== "week") return undefined
+    const vals = data.flatMap((r) => Object.entries(r).filter(([k]) => k !== "day")
+      .flatMap(([, v]) => (Array.isArray(v) ? v : typeof v === "number" ? [v] : [])))
+    if (!vals.length) return undefined
+    return [Math.max(0, Math.floor(Math.min(...vals) - 0.5)), Math.ceil(Math.max(...vals) + 0.5)]
+  }, [zoom, data])
+
+  // The readout shows the hovered (or tapped) day, else the latest reading.
+  const readout = (hover !== null ? data[hover] : undefined) ?? data.find((r) => r.day === now?.day) ?? data[data.length - 1]
+  // Until a day is picked, the forecast entry shows where the week ends up.
+  const fcEnd = hover === null && proj ? data.find((r) => r.day === proj.end) : undefined
+
   const config: ChartConfig = {
     cur: { label: `${wyLabel(cur)} (this winter)`, color: "var(--s1)" },
     ...Object.fromEntries(shown.map((y) => [`y${y}`, { label: wyLabel(y), color: colorOf(y) }])),
@@ -180,11 +218,15 @@ function SeasonChart({ d, pack, src, fc }: { d: Payload; pack: StationPack; src:
     mean: { label: "20-yr mean", color: "var(--muted-foreground)" },
     fc: { label: "Forecast", color: "var(--s1)" },
   }
-  const ticks = zoom === "season" ? MONTH_TICKS : undefined
+  // Week: a tick every other day, landing on the latest reading.
+  const ticks = zoom === "season" ? MONTH_TICKS
+    : zoom === "week" && now ? Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).filter((x) => (x - now.day) % 2 === 0)
+    : undefined
   const normalLabel = N ? `${N.first - 1}–${String(N.last).slice(2)}` : ""
 
   return (
-    <Card>
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+    <Card className="min-w-0">
       <CardHeader>
         <CardTitle className="flex items-center gap-1">
           {pack.name} snowpack
@@ -197,14 +239,17 @@ function SeasonChart({ d, pack, src, fc }: { d: Payload; pack: StationPack; src:
           </InfoTip>
         </CardTitle>
         <CardAction>
-          <ToggleGroup type="single" variant="outline" size="sm" value={zoom} onValueChange={(v) => v && setZoom(v as Zoom)}>
+          <ToggleGroup type="single" variant="outline" size="sm" value={zoom}
+                       onValueChange={(v) => { if (v) { setZoom(v as Zoom); setHover(null) } }}>
             <ToggleGroupItem value="season" className="px-3">Season</ToggleGroupItem>
-            <ToggleGroupItem value="now" className="px-3">Zoom to now</ToggleGroupItem>
+            <ToggleGroupItem value="month" className="px-3">Month</ToggleGroupItem>
+            <ToggleGroupItem value="week" className="px-3">Week</ToggleGroupItem>
           </ToggleGroup>
         </CardAction>
       </CardHeader>
       <CardContent className="grid gap-3">
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        {/* On phones the readout names each colour, so the legend is left out. */}
+        <div className="hidden flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground sm:flex">
           <Key swatch={<span className="h-1 w-4 rounded-full bg-[var(--s1)]" />} label={`${wyLabel(cur)} (this winter)`} strong />
           {proj && <Key swatch={<span className="h-2.5 w-4 rounded-sm border border-dashed border-[var(--s1)] bg-[var(--s1)]/20" />} label={src === d.outlook ? "Next 7 days (80% range)" : "This week's forecast (80% range)"} />}
           {N && <Key swatch={<span className="w-4 border-t-2 border-dotted border-foreground" />} label={`Median ${normalLabel}`} />}
@@ -212,32 +257,19 @@ function SeasonChart({ d, pack, src, fc }: { d: Payload; pack: StationPack; src:
         </div>
         <WinterPicker years={pickable} picked={picked} prev={prev} topN={topN} colorOf={colorOf}
                       peak={(y) => peakOf(pack.swe[String(y)])} onToggle={toggle} onSet={setPicked} />
-        <ChartContainer config={config} className="aspect-auto h-[400px] w-full">
-          <ComposedChart data={data} margin={{ left: -8, right: 16, top: 8, bottom: 0 }}>
+        {readout && <Readout row={readout} fcRow={fcEnd} cur={cur} shown={shown} colorOf={colorOf} />}
+        <ChartContainer config={config} className="aspect-auto h-[320px] w-full sm:h-[400px]">
+          <ComposedChart data={data} margin={{ left: -8, right: 16, top: 8, bottom: 0 }}
+                         onMouseMove={onPoint} onTouchMove={onPoint} onClick={onPoint} onMouseLeave={() => setHover(null)}>
             <CartesianGrid vertical={false} />
             <XAxis dataKey="day" type="number" domain={[lo, hi]} ticks={ticks}
                    tickFormatter={(v) => zoom === "season"
                      ? dayDate(v).toLocaleDateString("en-US", { month: "short" }) : fmtSeasonDay(v)}
                    tickLine={false} axisLine={false} fontSize={11} minTickGap={24} />
-            <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v) => `${v} in`} />
-            <ChartTooltip cursor={{ stroke: "var(--border)" }} content={({ active, payload }) => {
-              const row = active && payload?.length ? (payload[0].payload as Record<string, number | null | [number, number]>) : null
-              if (!row) return null
-              const band = row.fcBand as [number, number] | undefined
-              return (
-                <div className="grid min-w-[180px] gap-1 rounded-lg border bg-popover px-3 py-2 text-xs shadow-md">
-                  <div className="font-medium">{fmtSeasonDay(row.day as number)}</div>
-                  <TipRow color="var(--s1)" label={wyLabel(cur)} value={row.cur as number | null} />
-                  {typeof row.fc === "number" && (
-                    <TipRow color="var(--s1)" label="Forecast" value={row.fc}
-                            extra={band ? `${band[0].toFixed(1)}–${band[1].toFixed(1)}` : undefined} />
-                  )}
-                  {shown.map((y) => <TipRow key={y} color={colorOf(y)} label={wyLabel(y)} value={row[`y${y}`] as number | null} />)}
-                  <TipRow color="var(--foreground)" label="Median" value={row.median as number | null} />
-                  <TipRow color="var(--muted-foreground)" label="Mean" value={row.mean as number | null} />
-                </div>
-              )
-            }} />
+            <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v) => `${v} in`}
+                   domain={yDomain ?? [0, "auto"]} allowDataOverflow={!!yDomain} />
+            {/* Values go in the readout above the chart, so only the cursor line is drawn here. */}
+            <ChartTooltip cursor={{ stroke: "var(--muted-foreground)", strokeDasharray: "3 3" }} content={() => null} />
             {proj && <Area dataKey="fcBand" stroke="none" fill="var(--s1)" fillOpacity={0.18} isAnimationActive={false} connectNulls={false} />}
             {N && <Line dataKey="mean" stroke="var(--muted-foreground)" strokeDasharray="6 4" strokeWidth={1.5} dot={false} isAnimationActive={false} />}
             {N && <Line dataKey="median" stroke="var(--foreground)" strokeDasharray="1.5 3" strokeLinecap="round" strokeWidth={2} dot={false} isAnimationActive={false} />}
@@ -253,6 +285,78 @@ function SeasonChart({ d, pack, src, fc }: { d: Payload; pack: StationPack; src:
         </ChartContainer>
       </CardContent>
     </Card>
+    <DateLeaderboard pack={pack} cur={cur} years={pickable} picked={picked} colorOf={colorOf} onToggle={toggle} />
+    </div>
+  )
+}
+
+/** Winters ranked by snowpack on today's date: the top 10, plus this winter if it's lower. */
+function DateLeaderboard({ pack, cur, years, picked, colorOf, onToggle }: {
+  pack: StationPack; cur: number; years: number[]; picked: number[]
+  colorOf: (y: number) => string; onToggle: (y: number) => void
+}) {
+  const [all, setAll] = useState(false)
+  const now = pack.now
+  if (!now) return null
+  // Each past winter is read on the same calendar date (so leap years line up after Feb 29);
+  // this winter uses the latest reading, which exists even before its series is long enough to export.
+  const [, mm, dd] = now.date.split("-").map(Number)
+  const sameDate = (y: number) => seasonDay(`${mm >= 10 ? y - 1 : y}-${mm}-${dd}`, y)
+  const ranked = [cur, ...years]
+    .map((y) => ({ y, v: y === cur ? now.swe : at(pack.swe[String(y)], sameDate(y)) }))
+    .filter((r): r is { y: number; v: number } => r.v !== null)
+    .sort((a, b) => b.v - a.v)
+  const mine = ranked.findIndex((r) => r.y === cur)
+  const top = ranked.slice(0, 10)
+  const rows = mine >= 10 ? [...top, ranked[mine]] : top
+  const max = Math.max(0.1, ranked[0]?.v ?? 0)
+  return (
+    <Card className="gap-3">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-1">
+          Snowiest on {fmtShort(now.date)}
+          <InfoTip label="About this ranking">
+            <p>Snow water on {fmtShort(now.date)} in each of the last {years.length} winters at {pack.station}{pack.borrowed ? ` (earlier winters from ${pack.borrowed.station})` : ""}, plus this winter.</p>
+            <p>Click a winter to show or hide it on the chart.</p>
+          </InfoTip>
+        </CardTitle>
+        {mine >= 0 && (
+          <p className="text-sm text-muted-foreground">
+            This winter ranks <span className="font-semibold text-foreground tabular-nums">#{mine + 1}</span> of {ranked.length}
+          </p>
+        )}
+      </CardHeader>
+      <CardContent className="grid gap-0.5 px-3">
+        {rows.map((r) => {
+          const rank = ranked.indexOf(r) + 1
+          const isCur = r.y === cur
+          const on = isCur || picked.includes(r.y)
+          return (
+            <button key={r.y} type="button" disabled={isCur} onClick={() => onToggle(r.y)}
+                    className={cn(rank > PHONE_ROWS && !isCur && !all && "max-sm:hidden", "grid grid-cols-[1.5rem_4.25rem_1fr_3rem] items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm tabular-nums transition-colors",
+                      isCur ? "bg-primary/10 font-medium" : "hover:bg-muted/60",
+                      rank > 10 && "mt-1 border-t border-dashed pt-2")}>
+              <span className="text-xs text-muted-foreground">{rank}</span>
+              <span className="flex items-center gap-1.5">
+                <span className={cn("size-2 shrink-0 rounded-full", !on && "border border-muted-foreground/50")}
+                      style={on ? { background: isCur ? "var(--s1)" : colorOf(r.y) } : undefined} />
+                {wyLabel(r.y).replace(/^20/, "")}
+              </span>
+              <span className="h-1.5 rounded-full bg-muted">
+                <span className="block h-full rounded-full" style={{ width: `${(r.v / max) * 100}%`, background: isCur ? "var(--s1)" : "var(--muted-foreground)", opacity: isCur ? 1 : 0.45 }} />
+              </span>
+              <span className="text-right">{r.v.toFixed(1)}<span className="ml-0.5 text-xs text-muted-foreground">in</span></span>
+            </button>
+          )
+        })}
+        {ranked.length > PHONE_ROWS && (
+          <button type="button" onClick={() => setAll((a) => !a)}
+                  className="mt-1 rounded-md py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground sm:hidden">
+            {all ? "Show fewer" : `Show top ${Math.min(10, ranked.length)}`}
+          </button>
+        )}
+      </CardContent>
+    </Card>
   )
 }
 
@@ -260,6 +364,7 @@ function WinterPicker({ years, picked, prev, topN, colorOf, peak, onToggle, onSe
   years: number[]; picked: number[]; prev: number; topN: number[]; colorOf: (y: number) => string
   peak: (y: number) => number; onToggle: (y: number) => void; onSet: (ys: number[]) => void
 }) {
+  const [open, setOpen] = useState(false)
   if (!years.length) return null
   const preset = (label: string, ys: number[]) => {
     const on = ys.length === picked.length && ys.every((y) => picked.includes(y))
@@ -269,7 +374,18 @@ function WinterPicker({ years, picked, prev, topN, colorOf, peak, onToggle, onSe
     )
   }
   return (
-    <div className="grid gap-2 rounded-lg border bg-muted/20 p-2.5">
+    <>
+    {/* Phones: collapsed behind one button until needed. */}
+    <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
+            className="flex items-center gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-xs sm:hidden">
+      <span className="font-medium">Compare winters</span>
+      <span className="flex -space-x-0.5">
+        {picked.slice(0, 8).map((y) => <span key={y} className="size-2 rounded-full ring-1 ring-card" style={{ background: colorOf(y) }} />)}
+      </span>
+      <span className="text-muted-foreground tabular-nums">{picked.length}</span>
+      <ChevronDown className={cn("ml-auto size-4 text-muted-foreground transition-transform", open && "rotate-180")} />
+    </button>
+    <div className={cn("gap-2 rounded-lg border bg-muted/20 p-2.5 sm:grid", open ? "grid" : "hidden")}>
       <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-xs text-muted-foreground">
         <span className="mr-1 font-medium text-foreground">Compare</span>
         {preset(`Top ${TOP_N}`, [...new Set([...(years.includes(prev) ? [prev] : []), ...topN])])}
@@ -295,6 +411,7 @@ function WinterPicker({ years, picked, prev, topN, colorOf, peak, onToggle, onSe
         })}
       </div>
     </div>
+    </>
   )
 }
 
@@ -307,15 +424,41 @@ function Key({ swatch, label, strong }: { swatch: ReactNode; label: string; stro
   )
 }
 
-function TipRow({ color, label, value, extra }: { color: string; label: string; value: number | null; extra?: string }) {
-  if (value === null || value === undefined) return null
+type Row = Record<string, number | null | [number, number]>
+
+/** The values for one day, above the chart rather than over it, so the lines stay visible. */
+function Readout({ row, fcRow, cur, shown, colorOf }: {
+  row: Row; fcRow?: Row; cur: number; shown: number[]; colorOf: (y: number) => string
+}) {
+  const f = fcRow ?? row
+  const band = f.fcBand as [number, number] | undefined
   return (
-    <div className="flex items-center gap-2">
-      <span className="size-2 rounded-full" style={{ background: color }} />
-      <span className="text-muted-foreground">{label}</span>
-      <span className="ml-auto tabular-nums">
-        {value.toFixed(1)} in{extra && <span className="ml-1 text-muted-foreground">({extra})</span>}
-      </span>
+    <div className="flex min-h-12 flex-wrap items-baseline gap-x-3.5 gap-y-1 rounded-lg bg-muted/50 px-3 py-2 text-xs tabular-nums">
+      <span className="w-full font-medium sm:w-auto">{fmtSeasonDay(row.day as number)}</span>
+      <Val color="var(--s1)" label="This winter" value={row.cur as number | null} strong />
+      {typeof f.fc === "number" && (
+        <Val color="var(--s1)" label={fcRow ? `Forecast ${fmtSeasonDay(fcRow.day as number)}` : "Forecast"} value={f.fc} dashed
+             extra={band ? `${band[0].toFixed(1)}–${band[1].toFixed(1)}` : undefined} />
+      )}
+      <Val color="var(--foreground)" label="Median" value={row.median as number | null} />
+      <Val color="var(--muted-foreground)" label="Mean" value={row.mean as number | null} />
+      {shown.filter((y) => y !== cur).map((y) => (
+        <Val key={y} color={colorOf(y)} label={wyLabel(y).replace(/^20/, "")} value={row[`y${y}`] as number | null} />
+      ))}
     </div>
+  )
+}
+
+function Val({ color, label, value, extra, strong, dashed }: {
+  color: string; label: string; value: number | null; extra?: string; strong?: boolean; dashed?: boolean
+}) {
+  return (
+    <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+      <span className={cn("size-2 shrink-0 self-center rounded-full", dashed && "border border-dashed bg-transparent")}
+            style={dashed ? { borderColor: color } : { background: color }} />
+      <span className="text-muted-foreground">{label}</span>
+      <span className={strong ? "font-semibold" : "font-medium"}>{value === null ? "–" : `${value.toFixed(1)} in`}</span>
+      {extra && <span className="text-muted-foreground">({extra})</span>}
+    </span>
   )
 }
