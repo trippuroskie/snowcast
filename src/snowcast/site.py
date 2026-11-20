@@ -25,6 +25,15 @@ SHOWN_METHODS = ["emos", "lgbm_quantile", "corrected_ensemble", "ensemble", "cor
                  "mean", "ncep_nbm_conus", "climatology", "gfs_seamless", "ecmwf_ifs025"]
 
 
+def latest_outlook(outlook_dir: Path | None, today: date) -> dict | None:
+    """The newest daily outlook, if it is recent enough to still be useful (2 days)."""
+    files = sorted(outlook_dir.glob("*.json")) if outlook_dir and outlook_dir.exists() else []
+    if not files:
+        return None
+    out = json.loads(files[-1].read_text())
+    return out if (today - date.fromisoformat(out["issued"])).days <= 2 else None
+
+
 def latest_forecast(forecast_dir: Path) -> dict:
     files = sorted(forecast_dir.glob("*.json"))
     if not files:
@@ -176,11 +185,13 @@ def _arr(s: pd.Series, nd: int = 1) -> list[float | int | None]:
 
 
 def build(forecast_dir: Path, reports: Path, data: Path, out_dir: Path,
-          conn: sqlite3.Connection, today: date | None = None) -> Path:
+          conn: sqlite3.Connection, today: date | None = None,
+          outlook_dir: Path | None = None) -> Path:
     today = today or date.today()
     weekly_scored = pd.read_parquet(data / "weekly_scored.parquet")
     payload = {
         "forecast": latest_forecast(forecast_dir),
+        "outlook": latest_outlook(outlook_dir, today),
         "leaderboard": leaderboard(pd.read_csv(reports / "weekly_summary.csv")),
         "calibration": calibration(weekly_scored),
         "history": history(weekly_scored),

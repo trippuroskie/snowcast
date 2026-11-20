@@ -5,7 +5,7 @@ import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { fmtDay, fmtShort, pct } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import { isOk, type Payload, type Resort, type StationPack } from "@/types"
+import { isOk, type Forecast, type Payload, type Resort, type StationPack } from "@/types"
 import { ResortGrid } from "./resort-grid"
 
 const SEASON_DAYS = 304 // Oct 1 to Jul 31
@@ -28,7 +28,11 @@ export function Overview({ d, resort, onResort }: { d: Payload; resort: string; 
   const F = d.forecast
   const cur = d.snowpack.current
   const pack = d.snowpack.resorts[resort]
-  const fc = F.resorts.find((r) => r.resort === resort)
+  // The daily outlook (next 7 days from this morning's runs) when there is one; otherwise the
+  // frozen weekly forecast. The weekly one is still shown alongside, since it is the graded one.
+  const src = d.outlook ?? F
+  const fc = src.resorts.find((r) => r.resort === resort)
+  const weekly = F.resorts.find((r) => r.resort === resort)
 
   return (
     <div className="grid gap-4">
@@ -39,26 +43,28 @@ export function Overview({ d, resort, onResort }: { d: Payload; resort: string; 
         ))}
       </ToggleGroup>
 
-      <Stats d={d} pack={pack} fc={fc} />
-      <SeasonChart d={d} pack={pack} fc={fc} />
+      <Stats d={d} pack={pack} src={src} fc={fc} weekly={weekly} />
+      <SeasonChart d={d} pack={pack} src={src} fc={fc} />
       <Card className="gap-2 pb-2">
         <CardHeader>
           <CardTitle>All resorts</CardTitle>
-          <CardDescription>Snow water at each station. This week: most likely new water for the forecast week and the 80% range.</CardDescription>
+          <CardDescription>Snow water at each station. {d.outlook ? "Next 7 days" : "This week"}: most likely new water and the 80% range.</CardDescription>
         </CardHeader>
-        <CardContent className="px-2 sm:px-4"><ResortGrid d={d} selected={resort} onSelect={onResort} /></CardContent>
+        <CardContent className="px-2 sm:px-4"><ResortGrid d={d} src={src} selected={resort} onSelect={onResort} /></CardContent>
       </Card>
 
       <p className="text-xs text-muted-foreground">
-        Snowpack is snow water at each resort's SNOTEL station ({wyLabel(cur)} season). The forecast is the
-        frozen Snowcast forecast issued {fmtDay(F.issued)} for {fmtDay(F.week_start)} – {fmtDay(F.week_end)};
+        Snowpack is snow water at each resort's SNOTEL station ({wyLabel(cur)} season).{" "}
+        {d.outlook && <>The next 7 days come from this morning's model runs ({fmtDay(d.outlook.issued)}) and update daily. </>}
+        The graded weekly forecast was frozen {fmtDay(F.issued)} for {fmtDay(F.week_start)} – {fmtDay(F.week_end)};
         a new one is issued every Thursday.
       </p>
     </div>
   )
 }
 
-function Stats({ d, pack, fc }: { d: Payload; pack: StationPack; fc?: Resort }) {
+function Stats({ d, pack, src, fc, weekly }: { d: Payload; pack: StationPack; src: Forecast; fc?: Resort; weekly?: Resort }) {
+  const daily = src === d.outlook
   const now = pack.now
   const last = now ? at(pack.swe[String(d.snowpack.current - 1)], now.day) : null
   const diff = now && last !== null ? now.swe - last : null
@@ -80,9 +86,11 @@ function Stats({ d, pack, fc }: { d: Payload; pack: StationPack; fc?: Resort }) 
       note: last !== null ? `${last.toFixed(1)} in on this date in ${wyLabel(d.snowpack.current - 1)}` : "No reading last winter",
     },
     {
-      label: `Forecast ${fmtShort(d.forecast.week_start)}–${fmtShort(d.forecast.week_end)}`,
+      label: daily ? `Next 7 days, to ${fmtShort(src.week_end)}` : `Forecast ${fmtShort(src.week_start)}–${fmtShort(src.week_end)}`,
       value: fc && isOk(fc) ? fc.q50.toFixed(1) : "–", unit: fc && isOk(fc) ? "in" : undefined,
-      note: fc && isOk(fc) ? `New water, likely ${fc.q10.toFixed(1)}–${fc.q90.toFixed(1)} in (about ${fc.snow_in[0]}–${fc.snow_in[1]} in of snow)`
+      note: fc && isOk(fc)
+        ? <>New water, likely {fc.q10.toFixed(1)}–{fc.q90.toFixed(1)} in (about {fc.snow_in[0]}–{fc.snow_in[1]} in of snow).
+            {daily && <> Updated {fmtShort(src.issued)}.{weekly && isOk(weekly) && <> Frozen weekly forecast: {weekly.q50.toFixed(1)} in.</>}</>}</>
         : fc?.reason ?? "No forecast",
     },
   ]
@@ -104,7 +112,7 @@ function Stats({ d, pack, fc }: { d: Payload; pack: StationPack; fc?: Resort }) 
   )
 }
 
-function SeasonChart({ d, pack, fc }: { d: Payload; pack: StationPack; fc?: Resort }) {
+function SeasonChart({ d, pack, src, fc }: { d: Payload; pack: StationPack; src: Forecast; fc?: Resort }) {
   const [zoom, setZoom] = useState<Zoom>("season")
   const cur = d.snowpack.current
   const prev = cur - 1
@@ -118,14 +126,14 @@ function SeasonChart({ d, pack, fc }: { d: Payload; pack: StationPack; fc?: Reso
   // Mid-week, the observed line can then be read against the range without double counting.
   const proj = useMemo(() => {
     if (!now || !fc || !isOk(fc) || !thisYear) return null
-    const end = seasonDay(d.forecast.week_end, cur)
-    const issue = seasonDay(d.forecast.week_start, cur) - 1
+    const end = seasonDay(src.week_end, cur)
+    const issue = seasonDay(src.week_start, cur) - 1
     let start = Math.min(issue, now.day)
     while (start > 0 && thisYear[start] == null) start--
     const base = thisYear[start]
     if (base == null || end <= start) return null
     return { start, end, base, q10: fc.q10, q50: fc.q50, q90: fc.q90 }
-  }, [now, fc, thisYear, d.forecast.week_start, d.forecast.week_end, cur])
+  }, [now, fc, thisYear, src.week_start, src.week_end, cur])
 
   const [lo, hi] = zoom === "season" || !now
     ? [0, SEASON_DAYS - 1]
@@ -179,7 +187,7 @@ function SeasonChart({ d, pack, fc }: { d: Payload; pack: StationPack; fc?: Reso
       <CardContent className="grid gap-3">
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
           <Key swatch={<span className="h-1 w-4 rounded-full bg-[var(--s1)]" />} label={`${wyLabel(cur)} (this winter)`} strong />
-          {proj && <Key swatch={<span className="h-2.5 w-4 rounded-sm border border-dashed border-[var(--s1)] bg-[var(--s1)]/20" />} label="This week's forecast (80% range)" />}
+          {proj && <Key swatch={<span className="h-2.5 w-4 rounded-sm border border-dashed border-[var(--s1)] bg-[var(--s1)]/20" />} label={src === d.outlook ? "Next 7 days (80% range)" : "This week's forecast (80% range)"} />}
           {lastYear && <Key swatch={<span className="h-0.5 w-4 rounded-full bg-[var(--s2)]" />} label={`${wyLabel(prev)} (last winter)`} />}
           {N && <Key swatch={<span className="w-4 border-t-2 border-dotted border-foreground" />} label={`Median ${normalLabel}`} />}
           {N && <Key swatch={<span className="w-4 border-t-2 border-dashed border-muted-foreground" />} label={`Mean ${normalLabel}`} />}
