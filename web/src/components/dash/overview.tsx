@@ -184,7 +184,8 @@ function SeasonChart({ d, pack, src, fc }: { d: Payload; pack: StationPack; src:
   const normalLabel = N ? `${N.first - 1}–${String(N.last).slice(2)}` : ""
 
   return (
-    <Card>
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+    <Card className="min-w-0">
       <CardHeader>
         <CardTitle className="flex items-center gap-1">
           {pack.name} snowpack
@@ -251,6 +252,67 @@ function SeasonChart({ d, pack, src, fc }: { d: Payload; pack: StationPack; src:
                                    label={{ value: fmtShort(now.date), position: "insideTopRight", fontSize: 11, fill: "var(--muted-foreground)" }} />}
           </ComposedChart>
         </ChartContainer>
+      </CardContent>
+    </Card>
+    <DateLeaderboard pack={pack} cur={cur} years={pickable} picked={picked} colorOf={colorOf} onToggle={toggle} />
+    </div>
+  )
+}
+
+/** Winters ranked by snowpack on today's date: the top 10, plus this winter if it's lower. */
+function DateLeaderboard({ pack, cur, years, picked, colorOf, onToggle }: {
+  pack: StationPack; cur: number; years: number[]; picked: number[]
+  colorOf: (y: number) => string; onToggle: (y: number) => void
+}) {
+  const now = pack.now
+  if (!now) return null
+  const ranked = [cur, ...years]
+    .map((y) => ({ y, v: at(pack.swe[String(y)], now.day) }))
+    .filter((r): r is { y: number; v: number } => r.v !== null)
+    .sort((a, b) => b.v - a.v)
+  const mine = ranked.findIndex((r) => r.y === cur)
+  const top = ranked.slice(0, 10)
+  const rows = mine >= 10 ? [...top, ranked[mine]] : top
+  const max = Math.max(0.1, ranked[0]?.v ?? 0)
+  return (
+    <Card className="gap-3">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-1">
+          Snowiest on {fmtShort(now.date)}
+          <InfoTip label="About this ranking">
+            <p>Snow water on {fmtShort(now.date)} in each of the last {years.length} winters at {pack.station}{pack.borrowed ? ` (earlier winters from ${pack.borrowed.station})` : ""}, plus this winter.</p>
+            <p>Click a winter to show or hide it on the chart.</p>
+          </InfoTip>
+        </CardTitle>
+        {mine >= 0 && (
+          <p className="text-sm text-muted-foreground">
+            This winter ranks <span className="font-semibold text-foreground tabular-nums">#{mine + 1}</span> of {ranked.length}
+          </p>
+        )}
+      </CardHeader>
+      <CardContent className="grid gap-0.5 px-3">
+        {rows.map((r) => {
+          const rank = ranked.indexOf(r) + 1
+          const isCur = r.y === cur
+          const on = isCur || picked.includes(r.y)
+          return (
+            <button key={r.y} type="button" disabled={isCur} onClick={() => onToggle(r.y)}
+                    className={cn("grid grid-cols-[1.5rem_4.25rem_1fr_3rem] items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm tabular-nums transition-colors",
+                      isCur ? "bg-primary/10 font-medium" : "hover:bg-muted/60",
+                      rank > 10 && "mt-1 border-t border-dashed pt-2")}>
+              <span className="text-xs text-muted-foreground">{rank}</span>
+              <span className="flex items-center gap-1.5">
+                <span className={cn("size-2 shrink-0 rounded-full", !on && "border border-muted-foreground/50")}
+                      style={on ? { background: isCur ? "var(--s1)" : colorOf(r.y) } : undefined} />
+                {wyLabel(r.y).replace(/^20/, "")}
+              </span>
+              <span className="h-1.5 rounded-full bg-muted">
+                <span className="block h-full rounded-full" style={{ width: `${(r.v / max) * 100}%`, background: isCur ? "var(--s1)" : "var(--muted-foreground)", opacity: isCur ? 1 : 0.45 }} />
+              </span>
+              <span className="text-right">{r.v.toFixed(1)}<span className="ml-0.5 text-xs text-muted-foreground">in</span></span>
+            </button>
+          )
+        })}
       </CardContent>
     </Card>
   )
