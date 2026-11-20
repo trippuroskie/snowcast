@@ -1,11 +1,13 @@
 import { useMemo, useState, type ReactNode } from "react"
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, XAxis, YAxis } from "recharts"
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { fmtDay, fmtShort, pct } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { isOk, type Forecast, type Payload, type Resort, type StationPack } from "@/types"
+import { InfoTip } from "./info-tip"
+import { Kpi } from "./kpi"
 import { ResortGrid } from "./resort-grid"
 
 const SEASON_DAYS = 304 // Oct 1 to Jul 31
@@ -52,18 +54,16 @@ export function Overview({ d, resort, onResort }: { d: Payload; resort: string; 
       <SeasonChart key={resort} d={d} pack={pack} src={src} fc={fc} />
       <Card className="gap-2 pb-2">
         <CardHeader>
-          <CardTitle>All resorts</CardTitle>
-          <CardDescription>Snow water at each station. {d.outlook ? "Next 7 days" : "This week"}: most likely new water and the 80% range.</CardDescription>
+          <CardTitle className="flex items-center gap-1">
+            All resorts
+            <InfoTip label="About this table">
+              <p>Snowpack is snow water at each resort's SNOTEL station ({wyLabel(cur)} season), with the same date last winter.</p>
+              <p><strong>{d.outlook ? "Next 7 days" : "This week"}</strong>: most likely new water; the bar shows the 80% range.</p>
+            </InfoTip>
+          </CardTitle>
         </CardHeader>
         <CardContent className="px-2 sm:px-4"><ResortGrid d={d} src={src} selected={resort} onSelect={onResort} /></CardContent>
       </Card>
-
-      <p className="text-xs text-muted-foreground">
-        Snowpack is snow water at each resort's SNOTEL station ({wyLabel(cur)} season).{" "}
-        {d.outlook && <>The next 7 days come from this morning's model runs ({fmtDay(d.outlook.issued)}) and update daily. </>}
-        The graded weekly forecast was frozen {fmtDay(F.issued)} for {fmtDay(F.week_start)} – {fmtDay(F.week_end)};
-        a new one is issued every Thursday.
-      </p>
     </div>
   )
 }
@@ -76,43 +76,41 @@ function Stats({ d, pack, src, fc, weekly }: { d: Payload; pack: StationPack; sr
   const N = pack.normals
   const items = [
     {
-      label: `Snowpack${now ? `, ${fmtShort(now.date)}` : ""}`,
+      label: "Snowpack",
       value: now ? now.swe.toFixed(1) : "–", unit: now ? "in" : undefined,
-      note: now?.depth != null ? `Snow water · ${now.depth} in of snow on the ground` : "Snow water on the pillow",
+      note: <>
+        <p>Snow water on the {pack.station} SNOTEL pillow{now ? `, ${fmtDay(now.date)}` : ""}.</p>
+        {now?.depth != null && <p>{now.depth} in of snow on the ground.</p>}
+      </>,
     },
     {
-      label: "Share of median",
+      label: "Of median",
       value: now?.pct_median != null ? pct(now.pct_median) : "–", unit: undefined,
-      note: N ? `${N.first - 1}–${String(N.last).slice(2)} median for this date` : "Station record too short",
+      note: N ? `Compared with the median for this date over the ${N.years} winters ${N.first - 1}–${String(N.last).slice(2)}${N.station && N.station !== pack.station ? ` at ${N.station}` : ""}.`
+        : "This station's record is too short for a median.",
     },
     {
       label: "vs last winter",
       value: diff === null ? "–" : `${diff >= 0 ? "+" : "−"}${Math.abs(diff).toFixed(1)}`, unit: diff === null ? undefined : "in",
-      note: last !== null ? `${last.toFixed(1)} in on this date in ${wyLabel(d.snowpack.current - 1)}` : "No reading last winter",
+      note: last !== null ? `${last.toFixed(1)} in on this date in ${wyLabel(d.snowpack.current - 1)}.` : "No reading on this date last winter.",
     },
     {
-      label: daily ? `Next 7 days, to ${fmtShort(src.week_end)}` : `Forecast ${fmtShort(src.week_start)}–${fmtShort(src.week_end)}`,
+      label: daily ? "Next 7 days" : `Forecast ${fmtShort(src.week_start)}–${fmtShort(src.week_end)}`,
       value: fc && isOk(fc) ? fc.q50.toFixed(1) : "–", unit: fc && isOk(fc) ? "in" : undefined,
       note: fc && isOk(fc)
-        ? <>New water, likely {fc.q10.toFixed(1)}–{fc.q90.toFixed(1)} in (about {fc.snow_in[0]}–{fc.snow_in[1]} in of snow).
-            {daily && <> Updated {fmtShort(src.issued)}.{weekly && isOk(weekly) && <> Frozen weekly forecast: {weekly.q50.toFixed(1)} in.</>}</>}</>
+        ? <>
+            <p>New snow water {fmtShort(src.week_start)}–{fmtShort(src.week_end)}: likely {fc.q10.toFixed(1)}–{fc.q90.toFixed(1)} in (about {fc.snow_in[0]}–{fc.snow_in[1]} in of snow).</p>
+            {daily && <p>From this morning's model runs ({fmtDay(src.issued)}); updates daily.</p>}
+            {daily && weekly && isOk(weekly) && (
+              <p><strong>Graded weekly forecast</strong>, frozen {fmtDay(d.forecast.issued)} for {fmtShort(d.forecast.week_start)}–{fmtShort(d.forecast.week_end)}: {weekly.q50.toFixed(1)} in.</p>
+            )}
+          </>
         : fc?.reason ?? "No forecast",
     },
   ]
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {items.map((k, i) => (
-        <Card key={k.label} className={cn("gap-0 py-0", i === 3 && "border-primary/40")}>
-          <CardContent className="flex flex-col gap-1 p-4">
-            <span className="text-xs font-medium text-muted-foreground">{k.label}</span>
-            <span className="flex items-baseline gap-1">
-              <span className="text-3xl font-semibold tracking-tight tabular-nums">{k.value}</span>
-              {k.unit && <span className="text-sm text-muted-foreground">{k.unit}</span>}
-            </span>
-            <span className="text-xs leading-snug text-muted-foreground">{k.note}</span>
-          </CardContent>
-        </Card>
-      ))}
+      {items.map((k) => <Kpi key={k.label} label={k.label} value={k.value} unit={k.unit} note={k.note} />)}
     </div>
   )
 }
@@ -188,12 +186,16 @@ function SeasonChart({ d, pack, src, fc }: { d: Payload; pack: StationPack; src:
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{pack.name}: snowpack this winter</CardTitle>
-        <CardDescription>
-          {pack.station} SNOTEL{pack.proxy ? " (proxy for the resort)" : ""}, {pack.elev_ft.toLocaleString()} ft.
-          {N ? ` Median and mean of the ${N.years} winters ${normalLabel}${N.station && N.station !== pack.station ? ` at ${N.station} SNOTEL` : ""}.` : " This station's record is too short for a 20-year normal."}
-          {pack.borrowed && ` ${pack.station} only reports from ${wyLabel(Math.max(...pack.borrowed.years) + 1)}, so earlier winters are from ${pack.borrowed.station} SNOTEL nearby (within about 5% of ${pack.station} where both report).`}
-        </CardDescription>
+        <CardTitle className="flex items-center gap-1">
+          {pack.name} snowpack
+          <InfoTip label="About this chart">
+            <p>{pack.station} SNOTEL{pack.proxy ? " (proxy for the resort)" : ""}, {pack.elev_ft.toLocaleString()} ft. Snow water, Oct 1 to Jul 31.</p>
+            {N ? <p>Median and mean of the {N.years} winters {normalLabel}{N.station && N.station !== pack.station ? ` at ${N.station} SNOTEL` : ""}.</p>
+               : <p>This station's record is too short for a 20-year normal.</p>}
+            {pack.borrowed && <p>{pack.station} only reports from {wyLabel(Math.max(...pack.borrowed.years) + 1)}, so earlier winters are from {pack.borrowed.station} SNOTEL nearby (within about 5% where both report).</p>}
+            <p>The forecast range adds the week's new water to the snowpack, assuming no melt. ★ marks the {TOP_N} biggest winters by peak.</p>
+          </InfoTip>
+        </CardTitle>
         <CardAction>
           <ToggleGroup type="single" variant="outline" size="sm" value={zoom} onValueChange={(v) => v && setZoom(v as Zoom)}>
             <ToggleGroupItem value="season" className="px-3">Season</ToggleGroupItem>
@@ -269,8 +271,8 @@ function WinterPicker({ years, picked, prev, topN, colorOf, peak, onToggle, onSe
   return (
     <div className="grid gap-2 rounded-lg border bg-muted/20 p-2.5">
       <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-xs text-muted-foreground">
-        <span className="mr-1 font-medium text-foreground">Compare with past winters</span>
-        {preset(`Top ${TOP_N} + last winter`, [...new Set([...(years.includes(prev) ? [prev] : []), ...topN])])}
+        <span className="mr-1 font-medium text-foreground">Compare</span>
+        {preset(`Top ${TOP_N}`, [...new Set([...(years.includes(prev) ? [prev] : []), ...topN])])}
         {preset("Last 10", years.slice(0, 10))}
         {preset("All 20", years)}
         {preset("None", [])}
