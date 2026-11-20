@@ -1,0 +1,90 @@
+name: Update
+
+# Daily: refresh SNOTEL, rebuild the page, deploy it.
+# Thursdays: also issue and freeze the week's forecast, and commit it to the repo.
+on:
+  schedule:
+    - cron: "30 12 * * *"  # 05:30 MST / 06:30 MDT
+  workflow_dispatch:
+    inputs:
+      forecast:
+        description: "Issue this week's forecast if it is not frozen yet (any day)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write  # commit frozen forecasts, read and write the state release
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+env:
+  TZ: America/Denver
+  GH_TOKEN: ${{ github.token }}
+  STATE_TAG: state
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked --no-dev
+
+      # The SQLite database and backtest scores live as assets on a "state" release, not in git.
+      - name: Download state
+        run: |
+          mkdir -p data
+          gh release download "$STATE_TAG" --dir data --pattern 'snowcast.sqlite.gz' --pattern 'weekly_scored.parquet'
+          gunzip data/snowcast.sqlite.gz
+
+      - name: Refresh SNOTEL (last 45 days)
+        run: uv run snowcast ingest-snotel --start "$(date -d '45 days ago' +%F)"
+
+      - name: Issue forecast (Thursdays)
+        id: forecast
+        run: |
+          issue=$(uv run python -c "from datetime import date; from snowcast.live import issue_week; print(issue_week(date.today())[0])")
+          if [ "$(date +%u)" = 4 ] || [ "${{ inputs.forecast }}" = true ]; then
+            if [ -f "forecasts/$issue.json" ]; then
+              echo "forecast $issue is already frozen"
+            else
+              uv run snowcast forecast
+              echo "issued=$issue" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+      - name: Build page
+        run: uv run snowcast site
+
+      - name: Save state
+        run: |
+          uv run python -c "import sqlite3; sqlite3.connect('data/snowcast.sqlite').execute('PRAGMA wal_checkpoint(TRUNCATE)')"
+          gzip -c data/snowcast.sqlite > snowcast.sqlite.gz
+          gh release upload "$STATE_TAG" snowcast.sqlite.gz --clobber
+          if [ -n "${{ steps.forecast.outputs.issued }}" ]; then
+            # A dated copy each forecast week, so a bad run can be rolled back.
+            cp snowcast.sqlite.gz "snowcast-${{ steps.forecast.outputs.issued }}.sqlite.gz"
+            gh release upload "$STATE_TAG" "snowcast-${{ steps.forecast.outputs.issued }}.sqlite.gz" --clobber
+          fi
+
+      - name: Commit frozen forecast
+        if: steps.forecast.outputs.issued != ''
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add forecasts/
+          git commit -m "Forecast issued ${{ steps.forecast.outputs.issued }}"
+          git push
+
+      - name: Deploy to Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+        run: |
+          # Only the page itself; site/data.json is a copy for local development.
+          mkdir -p deploy && cp site/index.html deploy/
+          npx --yes vercel@62.2.0 deploy deploy --prod --yes --token "$VERCEL_TOKEN"

@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 from datetime import date, timedelta
 
+import pandas as pd
+
 from . import backtest, live, openmeteo, report, snotel, store
 from . import site as site_mod
 from .config import (
@@ -36,7 +38,10 @@ def ingest_snotel(args: argparse.Namespace) -> None:
     triplets = sorted({t for r in _resorts(args.resort) for t in (r.triplet, r.climatology_triplet)})
     for triplet in triplets:
         print(f"snotel {triplet} {args.start}..{end}")
-        truth = snotel.derive_truth(snotel.fetch_daily(triplet, args.start, end))
+        # One day of lead-in: each day's new snow is a change from the day before, so the first
+        # fetched day has none and must not overwrite a good stored value.
+        raw = snotel.fetch_daily(triplet, args.start - timedelta(days=1), end)
+        truth = snotel.derive_truth(raw).loc[pd.Timestamp(args.start):]
         rows = truth.reset_index().assign(triplet=triplet)
         print(f"  {store.upsert(conn, 'snotel_daily', rows)} rows")
 
