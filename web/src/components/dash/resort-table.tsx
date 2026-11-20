@@ -8,12 +8,12 @@ export function ResortTable({ resorts, selected, onSelect, max }: {
   resorts: Resort[]; selected: string; onSelect: (k: string) => void; max: number
 }) {
   return (
-    <Table>
+    <Table className="max-sm:[&_tr[data-state=selected]>*:first-child]:bg-accent">
       <TableHeader>
         <TableRow className="hover:bg-transparent">
           <TableHead>Resort</TableHead>
           <TableHead className="text-right">Most likely</TableHead>
-          <TableHead className="hidden w-[34%] sm:table-cell">80% range</TableHead>
+          <TableHead className="w-[34%] max-sm:min-w-36">80% range</TableHead>
           <TableHead className="text-right">1″+ water</TableHead>
         </TableRow>
       </TableHeader>
@@ -40,7 +40,7 @@ export function ResortTable({ resorts, selected, onSelect, max }: {
                   <div className="font-mono font-semibold tabular">{inches(r.q50)}</div>
                   <div className="text-xs text-muted-foreground tabular">≈{r.snow_in[0]}–{r.snow_in[1]}″ snow</div>
                 </TableCell>
-                <TableCell className="hidden sm:table-cell">
+                <TableCell>
                   <RangeBar q={r} max={max} />
                   <div className="mt-1 flex justify-between font-mono text-[11px] text-muted-foreground tabular">
                     <span>{r.q10.toFixed(1)}</span><span>{r.q90.toFixed(1)}</span>
@@ -49,7 +49,7 @@ export function ResortTable({ resorts, selected, onSelect, max }: {
                 <TableCell className="text-right font-mono tabular">{pct(r.p_over_1)}</TableCell>
               </>
             ) : (
-              <TableCell colSpan={3} className="text-sm text-muted-foreground">{r.reason}</TableCell>
+              <TableCell colSpan={3} className="text-sm whitespace-normal text-muted-foreground">{r.reason}</TableCell>
             )}
           </TableRow>
         ))}

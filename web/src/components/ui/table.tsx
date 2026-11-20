@@ -5,11 +5,16 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
+      className="relative w-full overflow-x-auto overscroll-x-contain"
     >
       <table
         data-slot="table"
-        className={cn("w-full caption-bottom text-sm", className)}
+        className={cn(
+          "w-full caption-bottom text-sm",
+          // Phones: one line per cell so wide tables scroll sideways, with the first column pinned.
+          "max-sm:whitespace-nowrap max-sm:[&_tr>*:first-child]:sticky max-sm:[&_tr>*:first-child]:left-0 max-sm:[&_tr>*:first-child]:z-10 max-sm:[&_tr>*:first-child]:bg-card max-sm:[&_tr[data-state=selected]>*:first-child]:bg-muted",
+          className,
+        )}
         {...props}
       />
     </div>

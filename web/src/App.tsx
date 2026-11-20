@@ -1,8 +1,9 @@
 import {
-  CheckCircle2, Gauge, Lock, Moon, Mountain, SlidersHorizontal,
-  Snowflake, Sun, Target, TrendingDown, TriangleAlert,
+  AreaChart, CalendarDays, CheckCircle2, CircleHelp, Gauge, LayoutDashboard, Lock, Moon, Mountain,
+  SlidersHorizontal, Snowflake, Sun, Target, TrendingDown, TriangleAlert, type LucideIcon,
 } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
+import { cn } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -55,12 +56,14 @@ function Dashboard({ d }: { d: Payload }) {
   const sel = F.resorts.find((r) => r.resort === selected)!
   const [tab, setTab] = useState(() => (["overview", "week", "snowpack", "record", "how"].includes(hashTab) ? hashTab : "overview"))
   const syncHash = (t: string, r: string) => window.history.replaceState(null, "", `#${t}/${r}`)
-  const changeTab = (t: string) => { setTab(t); syncHash(t, selected) }
+  const changeTab = (t: string) => { setTab(t); syncHash(t, selected); window.scrollTo({ top: 0 }) }
   const setSelected = (r: string) => { setSelectedState(r); syncHash(tab, r) }
 
   return (
-    <div className="min-h-screen overflow-x-clip">
-      <header className="sticky top-0 z-20 border-b bg-background/85 backdrop-blur">
+    // viewport-fit=cover lets the page run under the notch and home indicator, so every edge
+    // takes its safe-area inset: sides on the root, top on the sticky header, bottom on the tab bar.
+    <div className="min-h-screen overflow-x-clip pr-[env(safe-area-inset-right)] pb-[calc(4rem+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] sm:pb-[env(safe-area-inset-bottom)]">
+      <header className="sticky top-0 z-20 border-b bg-background/85 pt-[env(safe-area-inset-top)] backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
           <div className="flex items-center gap-2.5">
             <div className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground">
@@ -88,13 +91,10 @@ function Dashboard({ d }: { d: Payload }) {
 
       <main className="mx-auto max-w-7xl px-4 py-6">
         <Tabs value={tab} onValueChange={changeTab} className="gap-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Wider screens: tabs at the top. Phones use the bar at the bottom instead. */}
+          <div className="hidden flex-wrap items-center justify-between gap-3 sm:flex">
             <TabsList className="max-w-full justify-start overflow-x-auto">
-              <TabsTrigger value="overview">Overview</TabsTrigger>
-              <TabsTrigger value="week">Forecast details</TabsTrigger>
-              <TabsTrigger value="snowpack">Snowpack</TabsTrigger>
-              <TabsTrigger value="record">Track record</TabsTrigger>
-              <TabsTrigger value="how">How it works</TabsTrigger>
+              {TABS.map((t) => <TabsTrigger key={t.value} value={t.value}>{t.label}</TabsTrigger>)}
             </TabsList>
           </div>
 
@@ -140,6 +140,8 @@ function Dashboard({ d }: { d: Payload }) {
           </TabsContent>
         </Tabs>
       </main>
+
+      <BottomNav tab={tab} onTab={changeTab} />
 
       <footer className="border-t">
         <div className="mx-auto max-w-7xl px-4 py-6 text-xs leading-relaxed text-muted-foreground">
@@ -255,7 +257,7 @@ function WeeksTable({ rows }: { rows: { issue: string; resort: string; q10: numb
             <TableHead>Week of</TableHead>
             <TableHead>Resort</TableHead>
             <TableHead className="text-right">Forecast</TableHead>
-            <TableHead className="hidden w-[32%] md:table-cell">Range and result</TableHead>
+            <TableHead className="w-[32%] max-sm:min-w-36">Range and result</TableHead>
             <TableHead className="text-right">Fell</TableHead>
           </TableRow>
         </TableHeader>
@@ -267,7 +269,7 @@ function WeeksTable({ rows }: { rows: { issue: string; resort: string; q10: numb
                 <TableCell className="text-muted-foreground">{fmtDay(r.issue)}</TableCell>
                 <TableCell className="font-medium">{r.resort}</TableCell>
                 <TableCell className="text-right font-mono tabular">{r.q50.toFixed(2)}</TableCell>
-                <TableCell className="hidden md:table-cell">
+                <TableCell>
                   <RangeBar q={{ ...r, q25: r.q50, q75: r.q50 }} max={max} obs={r.obs} />
                 </TableCell>
                 <TableCell className="text-right">
@@ -322,5 +324,37 @@ function HowTab({ d, resort }: { d: Payload; resort: string }) {
         </Card>
       </div>
     </>
+  )
+}
+
+const TABS: { value: string; label: string; short: string; icon: LucideIcon }[] = [
+  { value: "overview", label: "Overview", short: "Overview", icon: LayoutDashboard },
+  { value: "week", label: "Forecast details", short: "Forecast", icon: CalendarDays },
+  { value: "snowpack", label: "Snowpack", short: "Snowpack", icon: AreaChart },
+  { value: "record", label: "Track record", short: "Record", icon: Target },
+  { value: "how", label: "How it works", short: "How", icon: CircleHelp },
+]
+
+/** Phones: a fixed tab bar along the bottom, like a native app. */
+function BottomNav({ tab, onTab }: { tab: string; onTab: (t: string) => void }) {
+  return (
+    <nav aria-label="Sections"
+         className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/90 pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] backdrop-blur sm:hidden">
+      <div className="grid grid-cols-5">
+        {TABS.map((t) => {
+          const on = t.value === tab
+          return (
+            <button key={t.value} type="button" onClick={() => onTab(t.value)} aria-current={on ? "page" : undefined}
+                    className={cn("flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors",
+                      on ? "text-primary" : "text-muted-foreground active:text-foreground")}>
+              <span className={cn("grid h-7 w-12 place-items-center rounded-full transition-colors", on && "bg-primary/15")}>
+                <t.icon className="size-5" strokeWidth={on ? 2.25 : 1.75} />
+              </span>
+              {t.short}
+            </button>
+          )
+        })}
+      </div>
+    </nav>
   )
 }
