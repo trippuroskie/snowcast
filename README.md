@@ -117,6 +117,7 @@ uv run pytest
 
 # this week's forecast and the web page
 uv run snowcast forecast     # Thursday: freeze this week's EMOS forecast to forecasts/YYYY-MM-DD.json
+uv run snowcast outlook      # daily: save the next 7 days to outlooks/YYYY-MM-DD.json
 uv run snowcast site         # build site/index.html (static dashboard with the data embedded)
 
 # changing the page itself (React + Tailwind + shadcn/ui, in web/)
@@ -131,13 +132,20 @@ to Thursday, fits EMOS on every scored week, and writes one JSON per Thursday in
 publishing), so the live season is graded against what was actually shown. The page grades each
 frozen forecast against SNOTEL once its week is over and all 7 days are in.
 
+**The daily outlook.** `snowcast outlook` runs the same models and EMOS fit each morning for
+the next 7 days (tomorrow to a week out, the same 1-7 day leads as the weekly forecast) and saves
+it to `outlooks/` (committed, never rewritten). The front page shows the latest outlook, so the
+number moves with the models during the week; the frozen Thursday forecast stays the graded one.
+An outlook older than 2 days isn't shown.
+
 **The web page** is one static HTML file with its data embedded, so it can be served from
 anywhere or opened from disk, and it loads nothing from outside. It has five tabs:
 
 - **Overview** (the front page): for the chosen resort, the snowpack now, its share of the
-  median, the difference from last winter on the same date and the next 7 days' forecast; a
+  median, the difference from last winter on the same date and the daily outlook for the next
+  7 days (with the frozen weekly forecast beside it); a
   season chart of this winter against last winter and the median and mean of the most recent 20
-  complete winters, with the week's forecast range drawn on; and a sortable table of all resorts.
+  complete winters, with the outlook's range drawn on; and a sortable table of all resorts.
 - **Forecast details**: the week's numbers per resort, the chance of 0.1 to 2 in. of water and
   each model's input.
 - **Snowpack**: each model's raw projection for the week, a model comparison table with CSV
@@ -163,7 +171,8 @@ fetch the last few weeks.
 The page is live at <https://snowcast.trippuroskie.com> (public; also <https://snowcast-ten.vercel.app>). It runs without a server:
 
 - **`.github/workflows/update.yml`** runs daily at 05:30 Mountain (12:30 UTC). It downloads the
-  SQLite database from the `state` release, refreshes the last 45 days of SNOTEL, builds the page
+  SQLite database from the `state` release, refreshes the last 45 days of SNOTEL, saves the daily
+  outlook to `outlooks/`, builds the page
   and deploys `index.html` to the Vercel project `snowcast` with `vercel deploy --prod`. On
   Thursdays it also issues the week's forecast, commits `forecasts/YYYY-MM-DD.json` and saves a
   dated copy of the database to the release. Run it by hand from the Actions tab to retry a

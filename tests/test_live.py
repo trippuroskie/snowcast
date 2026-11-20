@@ -115,3 +115,34 @@ def test_snowpack_normals_and_current_standing():
     assert (b["normals"]["first"], b["normals"]["last"]) == (2007, 2026)
     assert b["now"] == {**b["now"], "date": "2026-11-17", "day": 47, "swe": 0, "percentile": 0}
     assert sp["resorts"]["alta"]["normals"] is None  # no rows for the other stations
+
+
+def test_outlook_covers_the_next_seven_days(monkeypatch):
+    keys = list(RESORTS_BY_KEY)
+    all_fit = emos.EmosFit(resorts=keys, a=0.0, b=dict.fromkeys(keys, 1.5), c=0.2, d=1.0, e=0.3)
+    monkeypatch.setattr(live, "training_cases", lambda conn: None)
+    monkeypatch.setattr(live, "fit_emos", lambda cases: all_fit)
+    asked = []
+
+    def fake_latest(resort, start, end):
+        asked.append((start, end))
+        days = pd.date_range(start, end)
+        return pd.DataFrame({m: [0.1] * len(days) for m in totals() if m != "icon_seamless"}, index=days)
+
+    monkeypatch.setattr(live, "fetch_latest", fake_latest)
+    out = live.make_outlook(None, today=date(2026, 11, 20), log=lambda *_: None)
+    assert out["kind"] == "outlook"
+    assert (out["issued"], out["week_start"], out["week_end"]) == ("2026-11-20", "2026-11-21", "2026-11-27")
+    assert asked[0] == (date(2026, 11, 19), date(2026, 11, 27))  # one day of lead-in for the chart
+    assert all(r["ok"] for r in out["resorts"])
+    assert out["resorts"][0]["models_in"]["gfs_seamless"] == pytest.approx(0.7)
+
+
+def test_site_uses_only_a_recent_outlook(tmp_path):
+    live.freeze({"issued": "2026-11-18", "kind": "outlook"}, tmp_path)
+    assert site.latest_outlook(tmp_path, date(2026, 11, 20))["issued"] == "2026-11-18"
+    assert site.latest_outlook(tmp_path, date(2026, 11, 21)) is None  # 3 days old: stale
+    assert site.latest_outlook(tmp_path / "missing", date(2026, 11, 20)) is None
+    live.freeze({"issued": "2026-11-25", "kind": "outlook"}, tmp_path)
+    # Rebuilding for a past date ignores outlooks issued after it.
+    assert site.latest_outlook(tmp_path, date(2026, 11, 20))["issued"] == "2026-11-18"
