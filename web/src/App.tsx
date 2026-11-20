@@ -1,5 +1,5 @@
 import {
-  Activity, CalendarDays, CheckCircle2, CloudSnow, Gauge, Lock, Moon, Mountain, Sigma, SlidersHorizontal,
+  CalendarDays, CheckCircle2, Gauge, Lock, Moon, Mountain, SlidersHorizontal,
   Snowflake, Sun, Target, TrendingDown, TriangleAlert,
 } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
@@ -12,8 +12,9 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { Kpi } from "@/components/dash/kpi"
 import { RangeBar, RangeLegend } from "@/components/dash/range-bar"
 import { ResortDetail } from "@/components/dash/resort-detail"
-import { ResortMap } from "@/components/dash/resort-map"
 import { ResortTable } from "@/components/dash/resort-table"
+import { HowDiagram } from "@/components/dash/how-diagram"
+import { Overview } from "@/components/dash/overview"
 import { SnowpackView } from "@/components/dash/snowpack-view"
 import { ForecastVsObserved, Leaderboard, ReplayTimeline, ResortErrors } from "@/components/dash/track-charts"
 import { loadPayload } from "@/lib/data"
@@ -51,7 +52,7 @@ function Dashboard({ d }: { d: Payload }) {
   const max = Math.max(1, ...ok.map((r) => r.q90)) * 1.08
   const names = useMemo(() => Object.fromEntries(F.resorts.map((r) => [r.resort, r.name])), [F.resorts])
   const sel = F.resorts.find((r) => r.resort === selected)!
-  const [tab, setTab] = useState(() => (["week", "snowpack", "record", "how"].includes(hashTab) ? hashTab : "week"))
+  const [tab, setTab] = useState(() => (["overview", "week", "snowpack", "record", "how"].includes(hashTab) ? hashTab : "overview"))
   const syncHash = (t: string, r: string) => window.history.replaceState(null, "", `#${t}/${r}`)
   const changeTab = (t: string) => { setTab(t); syncHash(t, selected) }
   const setSelected = (r: string) => { setSelectedState(r); syncHash(tab, r) }
@@ -82,8 +83,9 @@ function Dashboard({ d }: { d: Payload }) {
       <main className="mx-auto max-w-7xl px-4 py-6">
         <Tabs value={tab} onValueChange={changeTab} className="gap-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <TabsList>
-              <TabsTrigger value="week">This week</TabsTrigger>
+            <TabsList className="max-w-full justify-start overflow-x-auto">
+              <TabsTrigger value="overview">Overview</TabsTrigger>
+              <TabsTrigger value="week">Forecast details</TabsTrigger>
               <TabsTrigger value="snowpack">Snowpack</TabsTrigger>
               <TabsTrigger value="record">Track record</TabsTrigger>
               <TabsTrigger value="how">How it works</TabsTrigger>
@@ -96,25 +98,22 @@ function Dashboard({ d }: { d: Payload }) {
             </p>
           </div>
 
+          <TabsContent value="overview" className="grid min-w-0 gap-4">
+            <Overview d={d} resort={selected} onResort={setSelected} />
+          </TabsContent>
+
           <TabsContent value="week" className="grid min-w-0 gap-4">
             <WeekKpis d={d} />
-            <div className="grid gap-4 lg:grid-cols-12">
-              <Card className="gap-0 overflow-hidden py-0 lg:col-span-7">
-                <div className="h-[420px] lg:h-full">
-                  <ResortMap resorts={F.resorts} selected={selected} onSelect={setSelected} dark={dark} />
-                </div>
-              </Card>
-              <Card className="lg:col-span-5">
-                <CardHeader>
-                  <CardTitle>Next 7 days by resort</CardTitle>
-                  <CardDescription>New snow measured as water at each resort's SNOTEL station.</CardDescription>
-                </CardHeader>
-                <CardContent className="grid gap-3">
-                  <ResortTable resorts={F.resorts} selected={selected} onSelect={setSelected} max={max} />
-                  <RangeLegend />
-                </CardContent>
-              </Card>
-            </div>
+            <Card>
+              <CardHeader>
+                <CardTitle>Next 7 days by resort</CardTitle>
+                <CardDescription>New snow measured as water at each resort's SNOTEL station.</CardDescription>
+              </CardHeader>
+              <CardContent className="grid gap-3">
+                <ResortTable resorts={F.resorts} selected={selected} onSelect={setSelected} max={max} />
+                <RangeLegend />
+              </CardContent>
+            </Card>
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2"><Mountain className="size-4 text-muted-foreground" />{sel.name}</CardTitle>
@@ -137,7 +136,7 @@ function Dashboard({ d }: { d: Payload }) {
           </TabsContent>
 
           <TabsContent value="how" className="grid gap-4">
-            <HowTab d={d} />
+            <HowTab d={d} resort={selected} />
           </TabsContent>
         </Tabs>
       </main>
@@ -146,7 +145,7 @@ function Dashboard({ d }: { d: Payload }) {
         <div className="mx-auto max-w-7xl px-4 py-6 text-xs leading-relaxed text-muted-foreground">
           Weather data by <a className="underline" href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0) ·
           ECMWF IFS and AIFS © ECMWF, CC BY 4.0 · NOAA NCEP (GFS, NBM), Environment and Climate Change Canada (GEM),
-          DWD (ICON) · Snow observations: USDA NRCS SNOTEL · Map: <a className="underline" href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS The National Map</a>.
+          DWD (ICON) · Snow observations: USDA NRCS SNOTEL.
           Page built {d.built}.
         </div>
       </footer>
@@ -286,14 +285,6 @@ function WeeksTable({ rows }: { rows: { issue: string; resort: string; q10: numb
   )
 }
 
-const STEPS = [
-  { icon: CloudSnow, title: "Six weather models", body: "NBM, GFS, ECMWF IFS and AIFS, GEM and ICON each forecast the week's precipitation at the snow station." },
-  { icon: SlidersHorizontal, title: "Correct their habits", body: "Most models forecast too little in the Wasatch, especially at Alta and Snowbird. Each resort gets its own scaling." },
-  { icon: Sigma, title: "Turn it into a range (EMOS)", body: "EMOS fits a spread of outcomes around the corrected forecast, wider when the models disagree or a big storm is possible." },
-  { icon: Lock, title: "Freeze every Thursday", body: "Each week's forecast is saved once and never edited, so the record can't be quietly improved after the fact." },
-  { icon: Activity, title: "Grade against SNOTEL", body: "When the week ends, the snow pillow's measured water is compared with the forecast and added to the track record." },
-]
-
 const TERMS = [
   ["Snow water (SWE)", "How much water the new snow holds if melted. Ten to fifteen inches of fresh Wasatch snow is about one inch of water."],
   ["SNOTEL", "Automated USDA snow stations. A pillow weighs the snowpack every day; the rise is the new snow's water."],
@@ -303,23 +294,10 @@ const TERMS = [
   ["NBM", "The National Weather Service's National Blend of Models, the baseline Snowcast has to beat."],
 ]
 
-function HowTab({ d }: { d: Payload }) {
+function HowTab({ d, resort }: { d: Payload; resort: string }) {
   return (
     <>
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
-        {STEPS.map((s, i) => (
-          <Card key={s.title} className="gap-3">
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div className="grid size-9 place-items-center rounded-lg bg-accent text-primary"><s.icon className="size-4.5" /></div>
-                <span className="font-mono text-xs text-muted-foreground">0{i + 1}</span>
-              </div>
-              <CardTitle className="pt-2">{s.title}</CardTitle>
-            </CardHeader>
-            <CardContent className="text-sm leading-relaxed text-muted-foreground">{s.body}</CardContent>
-          </Card>
-        ))}
-      </div>
+      <HowDiagram d={d} resort={resort} />
       <div className="grid gap-4 lg:grid-cols-12">
         <Card className="lg:col-span-8">
           <CardHeader><CardTitle>Words on this page</CardTitle></CardHeader>

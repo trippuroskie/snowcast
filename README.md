@@ -117,7 +117,7 @@ uv run pytest
 
 # this week's forecast and the web page
 uv run snowcast forecast     # Thursday: freeze this week's EMOS forecast to forecasts/YYYY-MM-DD.json
-uv run snowcast site         # build site/index.html (static; terrain map, dashboard, track record)
+uv run snowcast site         # build site/index.html (static dashboard with the data embedded)
 
 # changing the page itself (React + Tailwind + shadcn/ui, in web/)
 pnpm --dir web install
@@ -132,17 +132,25 @@ publishing), so the live season is graded against what was actually shown. The p
 frozen forecast against SNOTEL once its week is over and all 7 days are in.
 
 **The web page** is one static HTML file with its data embedded, so it can be served from
-anywhere or opened from disk. It is a small dashboard with four tabs: this week (KPIs, terrain
-map, resort table, per-resort detail), snowpack (the station's snowpack with each model's raw
-projection for the week, a model comparison table with CSV download, and this winter against
-past winters with the 2001-2026 normal range), track record (every method replayed, Snowcast vs NBM by
-resort, a week-by-week replay, forecast vs observed) and how it works. The front end lives in
-`web/` (Vite, React, Tailwind, shadcn/ui, Recharts, MapLibre) and builds into one file that is
-committed as the Python template, so the server only needs Python, not Node. The terrain map
-uses USGS shaded relief and topo tiles (public domain); they are the only thing the page loads
-from outside. Each resort's circle sits at its
-SNOTEL station, the point the forecast is for: the page doesn't draw a snowfall surface between
-stations, because station snow can differ from the surrounding slopes by ±75%
+anywhere or opened from disk, and it loads nothing from outside. It has five tabs:
+
+- **Overview** (the front page): for the chosen resort, the snowpack now, its share of the
+  median, the difference from last winter on the same date and the next 7 days' forecast; a
+  season chart of this winter against last winter and the median and mean of the most recent 20
+  complete winters, with the week's forecast range drawn on; and a sortable table of all resorts.
+- **Forecast details**: the week's numbers per resort, the chance of 0.1 to 2 in. of water and
+  each model's input.
+- **Snowpack**: each model's raw projection for the week, a model comparison table with CSV
+  download, and this winter against chosen past winters with the 20-winter normal range.
+- **Track record**: every method replayed, Snowcast vs NBM by resort, a week-by-week replay and
+  forecast vs observed.
+- **How it works**: a diagram of one forecast's life (Thursday issue, the week, Friday grading)
+  filled with this week's numbers, plus the terms used on the page.
+
+The front end lives in `web/` (Vite, React, Tailwind, shadcn/ui, TanStack Table, Recharts) and
+builds into one file that is committed as the Python template, so the server only needs Python,
+not Node. Everything is for the resort's SNOTEL station: the page doesn't draw a snowfall surface
+between stations, because station snow can differ from the surrounding slopes by ±75%
 ([research notes](docs/forecasting-challenges.md)). Snow depth is shown only as a rough range
 (10–15 in. per inch of water).
 
@@ -152,7 +160,7 @@ fetch the last few weeks.
 
 ## Deployment
 
-The page is live at <https://snowcast-ten.vercel.app> (public). It runs without a server:
+The page is live at <https://snowcast.trippuroskie.com> (public; also <https://snowcast-ten.vercel.app>). It runs without a server:
 
 - **`.github/workflows/update.yml`** runs daily at 05:30 Mountain (12:30 UTC). It downloads the
   SQLite database from the `state` release, refreshes the last 45 days of SNOTEL, builds the page
