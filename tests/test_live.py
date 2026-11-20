@@ -101,15 +101,17 @@ def test_snowpack_normals_and_current_standing():
     conn = sqlite3.connect(":memory:")
     conn.execute("CREATE TABLE snotel_daily (triplet TEXT, date TEXT, wteq REAL, snwd REAL)")
     rows = []
-    for wy in range(2011, 2028):  # 16 complete winters, then the current one so far
+    for wy in range(2001, 2028):  # 26 complete winters, then the current one so far
         for i, day in enumerate(pd.date_range(f"{wy - 1}-10-01", f"{wy}-09-30")):
             if wy == 2027 and day > pd.Timestamp("2026-11-17"):
                 break
-            swe = (wy - 2010) * 0.01 * i if wy < 2027 else 0.0
+            swe = (wy - 2000) * 0.01 * i if wy < 2027 else 0.0
             rows.append((brighton.triplet, day.date().isoformat(), swe, swe * 4))
     conn.executemany("INSERT INTO snotel_daily VALUES (?, ?, ?, ?)", rows)
     sp = site.snowpack(conn, date(2026, 11, 19))
     b = sp["resorts"]["brighton"]
-    assert sp["current"] == 2027 and b["normals"]["years"] == 16
+    # The normal uses only the most recent 20 complete winters.
+    assert sp["current"] == 2027 and b["normals"]["years"] == 20
+    assert (b["normals"]["first"], b["normals"]["last"]) == (2007, 2026)
     assert b["now"] == {**b["now"], "date": "2026-11-17", "day": 47, "swe": 0, "percentile": 0}
     assert sp["resorts"]["alta"]["normals"] is None  # no rows for the other stations
