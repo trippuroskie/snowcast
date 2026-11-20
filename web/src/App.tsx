@@ -60,8 +60,10 @@ function Dashboard({ d }: { d: Payload }) {
   const setSelected = (r: string) => { setSelectedState(r); syncHash(tab, r) }
 
   return (
-    <div className="min-h-screen overflow-x-clip pb-[calc(4rem+env(safe-area-inset-bottom))] sm:pb-0">
-      <header className="sticky top-0 z-20 border-b bg-background/85 backdrop-blur">
+    // viewport-fit=cover lets the page run under the notch and home indicator, so every edge
+    // takes its safe-area inset: sides on the root, top on the sticky header, bottom on the tab bar.
+    <div className="min-h-screen overflow-x-clip pr-[env(safe-area-inset-right)] pb-[calc(4rem+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] sm:pb-[env(safe-area-inset-bottom)]">
+      <header className="sticky top-0 z-20 border-b bg-background/85 pt-[env(safe-area-inset-top)] backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
           <div className="flex items-center gap-2.5">
             <div className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground">
@@ -337,7 +339,7 @@ const TABS: { value: string; label: string; short: string; icon: LucideIcon }[] 
 function BottomNav({ tab, onTab }: { tab: string; onTab: (t: string) => void }) {
   return (
     <nav aria-label="Sections"
-         className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden">
+         className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/90 pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] backdrop-blur sm:hidden">
       <div className="grid grid-cols-5">
         {TABS.map((t) => {
           const on = t.value === tab
