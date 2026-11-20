@@ -298,8 +298,12 @@ function DateLeaderboard({ pack, cur, years, picked, colorOf, onToggle }: {
   const [all, setAll] = useState(false)
   const now = pack.now
   if (!now) return null
+  // Each past winter is read on the same calendar date (so leap years line up after Feb 29);
+  // this winter uses the latest reading, which exists even before its series is long enough to export.
+  const [, mm, dd] = now.date.split("-").map(Number)
+  const sameDate = (y: number) => seasonDay(`${mm >= 10 ? y - 1 : y}-${mm}-${dd}`, y)
   const ranked = [cur, ...years]
-    .map((y) => ({ y, v: at(pack.swe[String(y)], now.day) }))
+    .map((y) => ({ y, v: y === cur ? now.swe : at(pack.swe[String(y)], sameDate(y)) }))
     .filter((r): r is { y: number; v: number } => r.v !== null)
     .sort((a, b) => b.v - a.v)
   const mine = ranked.findIndex((r) => r.y === cur)
