@@ -1,5 +1,5 @@
 import { Mountain } from "lucide-react"
-import { useLayoutEffect, useMemo, useRef, type Ref } from "react"
+import { Fragment, useLayoutEffect, useMemo, useRef, type Ref } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { fmtDay, fmtShort, pct } from "@/lib/format"
@@ -164,6 +164,18 @@ export function ResortView({ d, resort, onResort }: {
   )
 }
 
+
+const RESORT_TZ = "America/Denver"
+
+/** Calendar date at the Wasatch resorts (YYYY-MM-DD). */
+function todayISO(now = new Date()) {
+  return now.toLocaleDateString("en-CA", { timeZone: RESORT_TZ })
+}
+
+const monthOf = (iso: string) => iso.slice(0, 7)
+const monthLabel = (iso: string) =>
+  new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { month: "short" })
+
 /* --------------------------------------------------------------------------- Snow summary */
 
 function groupsOf5(days: Day[], dir: "prev" | "next"): { label: string; days: Day[] }[] {
@@ -185,7 +197,9 @@ function groupsOf5(days: Day[], dir: "prev" | "next"): { label: string; days: Da
 function SnowSummary({ past, days, fmt }: { past: Day[]; days: Day[]; fmt: Fmt }) {
   const prev = groupsOf5(past, "prev")
   const ahead = groupsOf5(days, "next")
+  const groups = [...prev, ...ahead]
   const max = Math.max(BIG_DAY, ...past.map((x) => x.water ?? 0), ...days.map((x) => x.water ?? 0))
+  const today = todayISO()
   const strip = useRef<HTMLDivElement>(null)
   const start = useRef<HTMLDivElement>(null)
 
@@ -216,18 +230,24 @@ function SnowSummary({ past, days, fmt }: { past: Day[]; days: Day[]; fmt: Fmt }
       <CardContent className="px-0 sm:px-6">
         <div ref={strip}
              className="flex items-stretch gap-5 overflow-x-auto overscroll-x-contain px-3 pb-1 snap-x snap-proximity sm:px-0">
-          {prev.map((g) => <Group key={g.label} {...g} fmt={fmt} max={max} />)}
-          {ahead.map((g, i) => (
-            <Group key={g.label} {...g} fmt={fmt} max={max} startRef={i === 0 ? start : undefined} />
-          ))}
+          {groups.map((g, i) => {
+            const prevDate = i === 0 ? null : groups[i - 1].days[groups[i - 1].days.length - 1]?.date
+            const leadingMonth = !prevDate || monthOf(prevDate) !== monthOf(g.days[0].date)
+            return (
+              <Group key={g.label} {...g} fmt={fmt} max={max} today={today}
+                     leadingMonth={leadingMonth} stripStart={i === 0}
+                     startRef={g.label.startsWith("Next 1") ? start : undefined} />
+            )
+          })}
         </div>
       </CardContent>
     </Card>
   )
 }
 
-function Group({ label, days, fmt, max, startRef }: {
-  label: string; days: Day[]; fmt: Fmt; max: number; startRef?: Ref<HTMLDivElement>
+function Group({ label, days, fmt, max, today, leadingMonth, stripStart, startRef }: {
+  label: string; days: Day[]; fmt: Fmt; max: number; today: string
+  leadingMonth: boolean; stripStart?: boolean; startRef?: Ref<HTMLDivElement>
 }) {
   const total = sum(days.map((x) => x.water))
   const raw = days.filter((x) => x.kind === "raw").length
@@ -243,40 +263,66 @@ function Group({ label, days, fmt, max, startRef }: {
         <span className="relative z-10 bg-card px-1.5">{fmt.amt(total).replace("≈", "")}</span>
         <span className="absolute inset-x-0 top-1/2 border-t" />
       </div>
-      <DayBars days={days} fmt={fmt} max={max} />
+      <DayBars days={days} fmt={fmt} max={max} today={today} leadingMonth={leadingMonth} stripStart={stripStart} />
     </div>
   )
 }
 
-function DayBars({ days, fmt, max }: { days: Day[]; fmt: Fmt; max: number }) {
+/** Thin month mark: a short name at the top and, except at the strip start, a vertical rule. */
+function MonthMark({ label, edge }: { label: string; edge?: boolean }) {
+  return (
+    <div className="flex w-5 shrink-0 self-stretch flex-col items-center" aria-label={label}>
+      <span className="text-[10px] font-medium leading-none text-muted-foreground">{label}</span>
+      <span className={cn("mt-1 w-px flex-1", edge ? "bg-transparent" : "bg-border")} />
+    </div>
+  )
+}
+
+function DayBars({ days, fmt, max, today, leadingMonth, stripStart }: {
+  days: Day[]; fmt: Fmt; max: number; today: string; leadingMonth: boolean; stripStart?: boolean
+}) {
   const top = Math.max(BIG_DAY, max)
   return (
     <div className="flex items-end gap-1">
-      {days.map((x) => {
+      {days.map((x, i) => {
         const dt = new Date(`${x.date}T12:00:00`)
         const weekend = dt.getDay() === 0 || dt.getDay() === 6
         const w = x.water ?? 0
         const raw = x.kind === "raw"
         const big = w >= BIG_DAY && !raw
+        const isToday = x.date === today
+        const showMonth = i === 0 ? leadingMonth : monthOf(x.date) !== monthOf(days[i - 1].date)
         const what = x.kind === "fc" ? " (forecast)" : raw ? ` (raw models, ${x.n} of 6)` : " (measured)"
         return (
-          <div key={x.date} className="flex w-7 flex-col items-center gap-1"
-               title={`${fmtDay(x.date)}: ${x.water === null ? "no reading" : fmt.amt(w)}${what}`}>
-            <span className={cn("text-[11px] tabular-nums", big ? "font-semibold text-viz-2" : "text-muted-foreground")}>
-              {x.water === null ? "–" : fmt.bar(w)}
-            </span>
-            <div className="flex h-14 w-full items-end">
-              <div className={cn("w-full rounded-t-sm",
-                     raw ? "border border-b-0 border-dashed border-muted-foreground/70 bg-muted-foreground/15"
-                       : big ? "bg-viz-2" : "bg-viz-1",
-                     x.kind === "fc" && "opacity-60")}
-                   style={{ height: w > 0 ? `${Math.max(4, (w / top) * 100)}%` : 2, opacity: w > 0 ? undefined : 0.25 }} />
+          <Fragment key={x.date}>
+            {showMonth && <MonthMark label={monthLabel(x.date)} edge={stripStart && i === 0} />}
+            <div className={cn("flex w-7 flex-col items-center gap-1 rounded-md",
+                           isToday && "w-8 bg-primary/10 py-0.5 ring-1 ring-inset ring-primary/35")}
+                 title={`${isToday ? "Today · " : ""}${fmtDay(x.date)}: ${x.water === null ? "no reading" : fmt.amt(w)}${what}`}>
+              <span className={cn("text-[11px] tabular-nums",
+                big ? "font-semibold text-viz-2" : "text-muted-foreground")}>
+                {x.water === null ? "–" : fmt.bar(w)}
+              </span>
+              <div className="flex h-14 w-full items-end px-0.5">
+                <div className={cn("w-full rounded-t-sm",
+                       raw ? "border border-b-0 border-dashed border-muted-foreground/70 bg-muted-foreground/15"
+                         : big ? "bg-viz-2" : "bg-viz-1",
+                       x.kind === "fc" && "opacity-60")}
+                     style={{ height: w > 0 ? `${Math.max(4, (w / top) * 100)}%` : 2, opacity: w > 0 ? undefined : 0.25 }} />
+              </div>
+              {isToday ? (
+                <span className="text-[9px] font-semibold leading-none text-primary">Today</span>
+              ) : (
+                <span className={cn("text-[11px] leading-none", weekend ? "font-semibold" : "text-muted-foreground")}>
+                  {dt.toLocaleDateString("en-US", { weekday: "narrow" })}
+                </span>
+              )}
+              <span className={cn("text-[11px] leading-none tabular-nums",
+                isToday ? "font-semibold text-primary" : weekend ? "font-semibold" : "text-muted-foreground")}>
+                {dt.getDate()}
+              </span>
             </div>
-            <span className={cn("text-[11px] leading-none", weekend ? "font-semibold" : "text-muted-foreground")}>
-              {dt.toLocaleDateString("en-US", { weekday: "narrow" })}
-            </span>
-            <span className={cn("text-[11px] leading-none tabular-nums", weekend ? "font-semibold" : "text-muted-foreground")}>{dt.getDate()}</span>
-          </div>
+          </Fragment>
         )
       })}
     </div>
