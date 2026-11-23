@@ -49,7 +49,9 @@ export function ModelOutlook({ d, resort }: { d: Payload; resort: string }) {
 
 function useOutlook(d: Payload, resort: string, pack: StationPack, range: Range) {
   return useMemo(() => {
-    const F = d.forecast
+    // The latest daily outlook when there is one (as the rest of the Forecast tab uses), else the
+    // frozen weekly forecast. The outlook's daily values run to day 15.
+    const F = d.outlook ?? d.forecast
     const r = F.resorts.find((x) => x.resort === resort)
     const now = pack.now
     const cur = pack.swe[String(d.snowpack.current)] ?? []
@@ -106,7 +108,8 @@ function Outlook({ d, resort, pack, range }: { d: Payload; resort: string; pack:
     obs: { label: "Observed", color: "var(--foreground)" },
     ...Object.fromEntries(MODELS.map((m) => [m, { label: MODEL_NAMES[m], color: MODEL_COLOR[m] }])),
   }
-  const issued = d.forecast.issued
+  const src = d.outlook ?? d.forecast
+  const issued = src.issued
   return (
     <>
       <Card>
@@ -174,7 +177,7 @@ function Outlook({ d, resort, pack, range }: { d: Payload; resort: string; pack:
         </CardContent>
         <CardFooter className="text-xs leading-relaxed text-muted-foreground">
           Model lines are raw forecasts before Snowcast's correction and assume no melt or settling.
-          {o.band && ` The bar on ${fmtShort(o.band.x)} is Snowcast's corrected 80% range for the week, added to the snowpack expected on ${fmtShort(d.forecast.week_start)}.`}
+          {o.band && ` The bar on ${fmtShort(o.band.x)} is Snowcast's corrected 80% range for the week, added to the snowpack expected on ${fmtShort(src.week_start)}.`}
         </CardFooter>
       </Card>
       <ComparisonTable o={o} shown={shown} measure={measure} setMeasure={setMeasure} pack={pack} />
