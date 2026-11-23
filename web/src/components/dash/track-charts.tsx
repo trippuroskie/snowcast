@@ -1,12 +1,9 @@
-import { useMemo, useState } from "react"
-import {
-  Area, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, ReferenceLine, Scatter, ScatterChart,
-  XAxis, YAxis, ZAxis,
-} from "recharts"
-import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, type ChartConfig } from "@/components/ui/chart"
+import { useEffect, useMemo, useState } from "react"
+import { Area, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts"
+import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { fmtDay, fmtShort, inches } from "@/lib/format"
-import type { HistoryRow, Payload } from "@/types"
+import { fmtDay, fmtShort } from "@/lib/format"
+import type { HistoryRow } from "@/types"
 import { RangeLegend } from "./range-bar"
 
 function Tip({ title, lines }: { title: string; lines: string[] }) {
@@ -18,59 +15,16 @@ function Tip({ title, lines }: { title: string; lines: string[] }) {
   )
 }
 
-/* ---------- leaderboard: one series, Snowcast's method emphasised */
-export function Leaderboard({ rows }: { rows: Payload["leaderboard"] }) {
-  const config = { crps: { label: "Average error" } } satisfies ChartConfig
-  return (
-    <ChartContainer config={config} className="aspect-auto w-full" style={{ height: rows.length * 30 + 30 }}>
-      <BarChart data={rows} layout="vertical" margin={{ left: 0, right: 44, top: 0, bottom: 0 }} barCategoryGap={4}>
-        <XAxis type="number" hide domain={[0, "dataMax"]} />
-        <YAxis type="category" dataKey="method" width={172} tickLine={false} axisLine={false} fontSize={12} />
-        <ChartTooltip cursor={{ fill: "var(--muted)" }} content={({ active, payload }) => active && payload?.length
-          ? <Tip title={payload[0].payload.method}
-                 lines={[`${payload[0].payload.crps.toFixed(3)}″ average error`, `${payload[0].payload.n} resort-weeks`]} />
-          : null} />
-        <Bar dataKey="crps" isAnimationActive={false} radius={[0, 4, 4, 0]} maxBarSize={18}
-             label={{ position: "right", fontSize: 11, fill: "var(--muted-foreground)", formatter: (v: unknown) => Number(v).toFixed(2) }}>
-          {rows.map((r) => <Cell key={r.key} fill={r.key === "emos" ? "var(--viz-1)" : "var(--viz-muted)"} />)}
-        </Bar>
-      </BarChart>
-    </ChartContainer>
-  )
-}
-
-/* ---------- per resort: Snowcast vs NBM on the same weeks */
-export function ResortErrors({ rows }: { rows: Payload["by_resort"] }) {
-  const config = {
-    emos: { label: "Snowcast (EMOS)", color: "var(--viz-1)" },
-    ncep_nbm_conus: { label: "NWS NBM", color: "var(--viz-muted)" },
-  } satisfies ChartConfig
-  return (
-    <ChartContainer config={config} className="aspect-auto h-[260px] w-full">
-      <BarChart data={rows} margin={{ left: -12, right: 4, top: 8, bottom: 0 }} barGap={2}>
-        <CartesianGrid vertical={false} />
-        <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={11} interval={0} />
-        <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v) => `${v}″`} />
-        <ChartTooltip cursor={{ fill: "var(--muted)" }} content={({ active, payload }) => active && payload?.length
-          ? <Tip title={payload[0].payload.name} lines={[
-              `Snowcast ${payload[0].payload.emos.toFixed(3)}″`,
-              `NBM ${payload[0].payload.ncep_nbm_conus?.toFixed(3)}″`,
-              `${payload[0].payload.weeks} weeks`]} />
-          : null} />
-        <ChartLegend content={<ChartLegendContent />} />
-        <Bar dataKey="emos" isAnimationActive={false} fill="var(--color-emos)" radius={[4, 4, 0, 0]} maxBarSize={28} />
-        <Bar dataKey="ncep_nbm_conus" isAnimationActive={false} fill="var(--color-ncep_nbm_conus)" radius={[4, 4, 0, 0]} maxBarSize={28} />
-      </BarChart>
-    </ChartContainer>
-  )
-}
-
 /* ---------- replay timeline: weekly range band with what actually fell */
-export function ReplayTimeline({ history, names }: { history: HistoryRow[]; names: Record<string, string> }) {
+export function ReplayTimeline({ history, names, resort: selected }: {
+  history: HistoryRow[]; names: Record<string, string>; resort?: string
+}) {
   const seasons = useMemo(() => [...new Set(history.map((h) => h.season))].filter(
     (s) => history.filter((h) => h.season === s).length > 20), [history])
-  const [resort, setResort] = useState("alta")
+  const fallback = selected && names[selected] ? selected : (Object.keys(names)[0] ?? "alta")
+  const [resort, setResort] = useState(fallback)
   const [season, setSeason] = useState(seasons[seasons.length - 1] ?? "")
+  useEffect(() => { setResort(fallback) }, [fallback])
   const data = history.filter((h) => h.resort === resort && h.season === season).map((h) => ({
     ...h, band: [h.q10, h.q90], mid: [h.q25, h.q75], inside: h.obs >= h.q10 && h.obs <= h.q90,
   }))
@@ -117,39 +71,5 @@ export function ReplayTimeline({ history, names }: { history: HistoryRow[]; name
       </ChartContainer>
       <RangeLegend withObs />
     </div>
-  )
-}
-
-/* ---------- every replayed week: forecast median against what fell */
-export function ForecastVsObserved({ history }: { history: HistoryRow[] }) {
-  const pts = history.map((h) => ({ ...h, inside: h.obs >= h.q10 && h.obs <= h.q90 }))
-  const top = Math.ceil(Math.max(...pts.map((p) => Math.max(p.q50, p.obs))))
-  const config = {
-    inside: { label: "Inside 80% range", color: "var(--viz-1)" },
-    outside: { label: "Outside", color: "var(--viz-2)" },
-  } satisfies ChartConfig
-  return (
-    <ChartContainer config={config} className="aspect-square max-h-[320px] w-full">
-      <ScatterChart margin={{ left: -12, right: 8, top: 8, bottom: 8 }}>
-        <CartesianGrid />
-        <XAxis type="number" dataKey="q50" name="Forecast" domain={[0, top]} tickLine={false} axisLine={false}
-               fontSize={11} tickFormatter={(v) => `${v}″`}
-               label={{ value: "Forecast (most likely)", position: "insideBottom", offset: -4, fontSize: 11, fill: "var(--muted-foreground)" }} />
-        <YAxis type="number" dataKey="obs" name="Fell" domain={[0, top]} tickLine={false} axisLine={false}
-               fontSize={11} tickFormatter={(v) => `${v}″`} />
-        <ZAxis range={[36, 36]} />
-        <ReferenceLine segment={[{ x: 0, y: 0 }, { x: top, y: top }]} stroke="var(--muted-foreground)" strokeDasharray="4 4" />
-        <ChartTooltip cursor={false} content={({ active, payload }) => {
-          const d = active && payload?.length ? (payload[0].payload as HistoryRow) : null
-          return d ? <Tip title={`${d.resort} · ${fmtDay(d.issue)}`}
-                          lines={[`Forecast ${inches(d.q50, 2)}`, `Fell ${inches(d.obs, 2)}`]} /> : null
-        }} />
-        <ChartLegend content={<ChartLegendContent />} />
-        <Scatter name="inside" data={pts.filter((p) => p.inside)} fill="var(--color-inside)" fillOpacity={0.75}
-                 stroke="var(--card)" isAnimationActive={false} />
-        <Scatter name="outside" data={pts.filter((p) => !p.inside)} fill="var(--color-outside)" fillOpacity={0.85}
-                 stroke="var(--card)" isAnimationActive={false} />
-      </ScatterChart>
-    </ChartContainer>
   )
 }
