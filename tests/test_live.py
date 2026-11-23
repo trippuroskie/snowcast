@@ -117,7 +117,7 @@ def test_snowpack_normals_and_current_standing():
     assert sp["resorts"]["alta"]["normals"] is None  # no rows for the other stations
 
 
-def test_outlook_covers_the_next_seven_days(monkeypatch):
+def test_outlook_corrects_seven_days_and_keeps_raw_days_to_fifteen(monkeypatch):
     keys = list(RESORTS_BY_KEY)
     all_fit = emos.EmosFit(resorts=keys, a=0.0, b=dict.fromkeys(keys, 1.5), c=0.2, d=1.0, e=0.3)
     monkeypatch.setattr(live, "training_cases", lambda conn: None)
@@ -133,9 +133,31 @@ def test_outlook_covers_the_next_seven_days(monkeypatch):
     out = live.make_outlook(None, today=date(2026, 11, 20), log=lambda *_: None)
     assert out["kind"] == "outlook"
     assert (out["issued"], out["week_start"], out["week_end"]) == ("2026-11-20", "2026-11-21", "2026-11-27")
-    assert asked[0] == (date(2026, 11, 19), date(2026, 11, 27))  # one day of lead-in for the chart
+    # One day of lead-in for the chart, and raw daily values 14 days ahead (15 with today).
+    assert asked[0] == (date(2026, 11, 19), date(2026, 12, 4))
+    assert out["horizon_end"] == "2026-12-04"
     assert all(r["ok"] for r in out["resorts"])
+    # The corrected total still covers only the 7-day week...
     assert out["resorts"][0]["models_in"]["gfs_seamless"] == pytest.approx(0.7)
+    # ...while the daily values run on to the horizon.
+    assert out["resorts"][0]["daily"]["dates"][-1] == "2026-12-04"
+
+
+def test_weekly_forecast_stays_seven_days(monkeypatch):
+    keys = list(RESORTS_BY_KEY)
+    all_fit = emos.EmosFit(resorts=keys, a=0.0, b=dict.fromkeys(keys, 1.5), c=0.2, d=1.0, e=0.3)
+    monkeypatch.setattr(live, "training_cases", lambda conn: None)
+    monkeypatch.setattr(live, "fit_emos", lambda cases: all_fit)
+    asked = []
+
+    def fake_latest(resort, start, end):
+        asked.append(end)
+        days = pd.date_range(start, end)
+        return pd.DataFrame({m: [0.1] * len(days) for m in totals() if m != "icon_seamless"}, index=days)
+
+    monkeypatch.setattr(live, "fetch_latest", fake_latest)
+    out = live.make_forecast(None, today=date(2026, 11, 19), log=lambda *_: None)
+    assert set(asked) == {date(2026, 11, 26)} and "horizon_end" not in out
 
 
 def test_site_uses_only_a_recent_outlook(tmp_path):

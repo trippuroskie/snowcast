@@ -117,7 +117,7 @@ uv run pytest
 
 # this week's forecast and the web page
 uv run snowcast forecast     # Thursday: freeze this week's EMOS forecast to forecasts/YYYY-MM-DD.json
-uv run snowcast outlook      # daily: save the next 7 days to outlooks/YYYY-MM-DD.json
+uv run snowcast outlook      # daily: save the next 7 days (+ raw days 8-15) to outlooks/YYYY-MM-DD.json
 uv run snowcast site         # build site/index.html (static dashboard with the data embedded)
 
 # changing the page itself (React + Tailwind + shadcn/ui, in web/)
@@ -138,14 +138,34 @@ it to `outlooks/` (committed, never rewritten). The front page shows the latest 
 number moves with the models during the week; the frozen Thursday forecast stays the graded one.
 An outlook older than 2 days isn't shown.
 
+The outlook also keeps each model's **raw daily forecast out to 15 days** (today plus 14 ahead,
+the most Open-Meteo serves). Days 8-15 are not corrected or graded: the Previous Runs archive that
+EMOS is fit on stops at lead day 7, so there is nothing to learn a correction from or score
+against. The page shows them as the plain model average and spread, styled apart from the
+corrected days. Fewer models reach that far (NBM 11 days, GEM 9, ICON 7; only GFS by day 15).
+Saving them every morning builds our own archive, so once a season has been checked against
+SNOTEL they can be corrected and graded like days 1-7.
+
 **The web page** is one static HTML file with its data embedded, so it can be served from
-anywhere or opened from disk, and it loads nothing from outside. It has five tabs:
+anywhere or opened from disk, and it loads nothing from outside.
+
+New snow is shown as **snow** by default (a Snow / Water toggle in the header switches every
+new-snow amount). Snow is the forecast water times 10-15 in. per inch of water, so it is marked ≈.
+Snowpack and the track record are always in water: settled snow is much denser than fresh snow,
+and grades have to compare like with like.
+
+It has six tabs:
 
 - **Overview** (the front page): for the chosen resort, the snowpack now, its share of the
   median, the difference from last winter on the same date and the daily outlook for the next
   7 days (with the frozen weekly forecast beside it); a
   season chart of this winter against last winter and the median and mean of the most recent 20
   complete winters, with the outlook's range drawn on; and a sortable table of all resorts.
+- **Resort**: one resort laid out like a mountain-weather app, in three views. *Current*: recent
+  snow, snow depth, the season so far and the snowpack against normal. *Forecast*: a strip of the
+  last 15 days measured and the next 15 forecast (days 8-15 raw), a daily table, the 7-day total
+  with its odds, and a model comparison. *Historical*: season snowfall against past winters,
+  daily snowfall this season, and the forecast track record at that resort.
 - **Forecast details**: the week's numbers per resort, the chance of 0.1 to 2 in. of water and
   each model's input.
 - **Snowpack**: each model's raw projection for the week, a model comparison table with CSV
