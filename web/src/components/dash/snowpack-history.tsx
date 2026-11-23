@@ -1,7 +1,7 @@
 import { ChevronDown } from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, XAxis, YAxis } from "recharts"
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { fmtShort } from "@/lib/format"
@@ -160,7 +160,7 @@ function SeasonChart({ d, pack, src, fc }: { d: Payload; pack: StationPack; src:
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-    <Card className="min-w-0">
+    <Card collapseId="historical-snowpack" className="min-w-0">
       <CardHeader>
         <CardTitle className="flex items-center gap-1">
           {pack.name} snowpack
@@ -245,7 +245,7 @@ function DateLeaderboard({ pack, cur, years, picked, colorOf, onToggle }: {
   const rows = mine >= 10 ? [...top, ranked[mine]] : top
   const max = Math.max(0.1, ranked[0]?.v ?? 0)
   return (
-    <Card className="gap-3">
+    <Card collapseId="historical-snowiest" className="gap-3">
       <CardHeader>
         <CardTitle className="flex items-center gap-1">
           Snowiest on {fmtShort(now.date)}
@@ -255,9 +255,9 @@ function DateLeaderboard({ pack, cur, years, picked, colorOf, onToggle }: {
           </InfoTip>
         </CardTitle>
         {mine >= 0 && (
-          <p className="text-sm text-muted-foreground">
+          <CardDescription>
             By snow water · this winter ranks <span className="font-semibold text-foreground tabular-nums">#{mine + 1}</span> of {ranked.length}
-          </p>
+          </CardDescription>
         )}
       </CardHeader>
       <CardContent className="grid gap-0.5 px-3">
