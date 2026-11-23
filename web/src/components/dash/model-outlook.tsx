@@ -112,7 +112,7 @@ function Outlook({ d, resort, pack, range }: { d: Payload; resort: string; pack:
   const issued = src.issued
   return (
     <>
-      <Card>
+      <Card collapseId="forecast-snowpack-outlook">
         <CardHeader>
           <CardTitle>Snowpack outlook</CardTitle>
           <CardDescription>
@@ -267,7 +267,7 @@ function ComparisonTable({ o, shown, measure, setMeasure, pack }: {
     URL.revokeObjectURL(a.href)
   }
   return (
-    <Card>
+    <Card collapseId="forecast-comparison">
       <CardHeader>
         <CardTitle>Forecast comparison</CardTitle>
         <CardDescription>
