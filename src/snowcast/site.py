@@ -141,6 +141,32 @@ def _station_series(conn: sqlite3.Connection, triplet: str,
     return swe, depth, df
 
 
+def _new_snow(conn: sqlite3.Connection, triplet: str, today: date) -> pd.DataFrame:
+    """Daily new snow water (`swe_new_in`, the backtest's truth: full precision, sensor spikes
+    removed) by day of water year and water year. Empty if the table has no such column."""
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(snotel_daily)")}
+    if "swe_new_in" not in cols:
+        return pd.DataFrame(index=range(366))
+    df = store.read(conn, "SELECT date, swe_new_in FROM snotel_daily WHERE triplet = ? "
+                          "AND date <= ? ORDER BY date", (triplet, today.isoformat()))
+    df["date"] = pd.to_datetime(df["date"])
+    df["wy"] = _water_year(df["date"])
+    df["day"] = (df["date"] - pd.to_datetime((df["wy"] - 1).astype(str) + "-10-01")).dt.days
+    return df.pivot(index="day", columns="wy", values="swe_new_in").reindex(range(366))
+
+
+def _new_to_date(new: pd.DataFrame, years: list[int], day: int) -> dict[str, float]:
+    """Each winter's new snow water from Oct 1 through `day`, when at least 80% of days reported."""
+    out = {}
+    for y in years:
+        if y not in new.columns:
+            continue
+        s = new[y].loc[:day]
+        if s.notna().sum() >= 0.8 * (day + 1):
+            out[str(y)] = round(float(s.sum()), 2)
+    return out
+
+
 def snowpack(conn: sqlite3.Connection, today: date) -> dict:
     """Daily snowpack per water year at each station, plus the normal range for each day.
 
@@ -148,11 +174,16 @@ def snowpack(conn: sqlite3.Connection, today: date) -> dict:
     water (in.) and the snow depth (in.), as reported; no forecast is involved. A resort whose
     station has a short record (Alta) borrows its longer-record neighbour for the winters its own
     station lacks and for the normal; those winters are listed in `borrowed`.
+
+    New snow comes from `swe_new_in` rather than differencing the rounded series above: `new` is
+    this winter's daily new water and `new_to_date` each winter's total through today's day of
+    the season (borrowing the same winters as the snowpack series).
     """
     current = today.year + (today.month >= 10)
     out = {}
     for r in RESORTS:
         swe, depth, df = _station_series(conn, r.triplet, today)
+        new = _new_snow(conn, r.triplet, today)
         years = [int(y) for y in swe.columns if swe[y].notna().sum() >= 30]
         is_complete = lambda s, y: y < current and s[y].notna().sum() >= 300  # noqa: E731
         borrowed: list[int] = []
@@ -160,10 +191,13 @@ def snowpack(conn: sqlite3.Connection, today: date) -> dict:
         norm_swe = swe
         if r.climatology_triplet != r.triplet:
             c_swe, c_depth, _ = _station_series(conn, r.climatology_triplet, today)
+            c_new = _new_snow(conn, r.climatology_triplet, today)
             clim_name = next(x.station_name for x in RESORTS if x.triplet == r.climatology_triplet)
             for y in [int(y) for y in c_swe.columns if is_complete(c_swe, y)]:
                 if y not in swe.columns or not is_complete(swe, y):
                     swe[y], depth[y] = c_swe[y], c_depth[y]
+                    if y in c_new.columns:
+                        new[y] = c_new[y]
                     borrowed.append(y)
             years = sorted({*years, *borrowed})
             norm_swe = c_swe
@@ -193,11 +227,14 @@ def snowpack(conn: sqlite3.Connection, today: date) -> dict:
                         "percentile": round(float((on_day < now["swe"]).mean()), 3),
                         "median_peak": round(float(peaks.median()), 1),
                         "median_peak_day": int(np.median(norm_swe[norm_years].idxmax()))}
+        this_new = _arr(new[current].loc[:now["day"]], 2) if now and current in new.columns else None
+        to_date = _new_to_date(new, [y for y in years if y != current], now["day"]) if now else {}
         out[r.key] = {"name": r.name, "station": r.station_name, "elev_ft": r.elev_ft,
                       "proxy": r.proxy, "now": now, "normals": normals,
                       "borrowed": {"station": clim_name, "years": sorted(borrowed)} if borrowed else None,
                       "swe": {str(y): _arr(swe[y]) for y in years},
-                      "depth": {str(y): _arr(depth[y], 0) for y in years}}
+                      "depth": {str(y): _arr(depth[y], 0) for y in years},
+                      "new": this_new, "new_to_date": to_date}
     return {"current": current, "resorts": out}
 
 

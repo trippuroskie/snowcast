@@ -5,6 +5,7 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/componen
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { fmtDay, fmtShort, pct } from "@/lib/format"
+import { makeFmt, useFmt } from "@/lib/units"
 import { cn } from "@/lib/utils"
 import { isOk, type Forecast, type Payload, type Resort, type StationPack } from "@/types"
 import { InfoTip } from "./info-tip"
@@ -72,6 +73,7 @@ export function Overview({ d, resort, onResort }: { d: Payload; resort: string; 
 
 function Stats({ d, pack, src, fc, weekly }: { d: Payload; pack: StationPack; src: Forecast; fc?: Resort; weekly?: Resort }) {
   const daily = src === d.outlook
+  const fmt = useFmt()
   const now = pack.now
   const last = now ? at(pack.swe[String(d.snowpack.current - 1)], now.day) : null
   const diff = now && last !== null ? now.swe - last : null
@@ -79,7 +81,7 @@ function Stats({ d, pack, src, fc, weekly }: { d: Payload; pack: StationPack; sr
   const items = [
     {
       label: "Snowpack",
-      value: now ? now.swe.toFixed(1) : "–", unit: now ? "in" : undefined,
+      value: now ? now.swe.toFixed(1) : "–", unit: now ? "in water" : undefined,
       note: <>
         <p>Snow water on the {pack.station} SNOTEL pillow{now ? `, ${fmtDay(now.date)}` : ""}.</p>
         {now?.depth != null && <p>{now.depth} in of snow on the ground.</p>}
@@ -93,18 +95,18 @@ function Stats({ d, pack, src, fc, weekly }: { d: Payload; pack: StationPack; sr
     },
     {
       label: "vs last winter", short: "vs last yr",
-      value: diff === null ? "–" : `${diff >= 0 ? "+" : "−"}${Math.abs(diff).toFixed(1)}`, unit: diff === null ? undefined : "in",
+      value: diff === null ? "–" : `${diff >= 0 ? "+" : "−"}${Math.abs(diff).toFixed(1)}`, unit: diff === null ? undefined : "in water",
       note: last !== null ? `${last.toFixed(1)} in on this date in ${wyLabel(d.snowpack.current - 1)}.` : "No reading on this date last winter.",
     },
     {
       label: daily ? "Next 7 days" : `Forecast ${fmtShort(src.week_start)}–${fmtShort(src.week_end)}`, short: daily ? "Next 7d" : "This week",
-      value: fc && isOk(fc) ? fc.q50.toFixed(1) : "–", unit: fc && isOk(fc) ? "in" : undefined,
+      value: fc && isOk(fc) ? fmt.amt(fc.q50) : "–", unit: fc && isOk(fc) ? fmt.noun : undefined,
       note: fc && isOk(fc)
         ? <>
-            <p>New snow water {fmtShort(src.week_start)}–{fmtShort(src.week_end)}: likely {fc.q10.toFixed(1)}–{fc.q90.toFixed(1)} in (about {fc.snow_in[0]}–{fc.snow_in[1]} in of snow).</p>
+            <p>New snow {fmtShort(src.week_start)}–{fmtShort(src.week_end)}: most likely {fc.q50.toFixed(2)} in of water, about {fc.snow_in[0]}–{fc.snow_in[1]} in of snow. 80% range {fc.q10.toFixed(1)}–{fc.q90.toFixed(1)} in of water ({makeFmt("snow", src.slr_range).range(fc.q10, fc.q90)} of snow).</p>
             {daily && <p>From this morning's model runs ({fmtDay(src.issued)}); updates daily.</p>}
             {daily && weekly && isOk(weekly) && (
-              <p><strong>Graded weekly forecast</strong>, frozen {fmtDay(d.forecast.issued)} for {fmtShort(d.forecast.week_start)}–{fmtShort(d.forecast.week_end)}: {weekly.q50.toFixed(1)} in.</p>
+              <p><strong>Graded weekly forecast</strong>, frozen {fmtDay(d.forecast.issued)} for {fmtShort(d.forecast.week_start)}–{fmtShort(d.forecast.week_end)}: {weekly.q50.toFixed(1)} in of water.</p>
             )}
           </>
         : fc?.reason ?? "No forecast",
@@ -121,7 +123,7 @@ function Stats({ d, pack, src, fc, weekly }: { d: Payload; pack: StationPack; sr
               <InfoTip label={`About ${k.label}`} className="-mr-1 size-4">{k.note}</InfoTip>
             </span>
             <span className="text-xl font-semibold tracking-tight tabular-nums">
-              {k.value}{k.unit && <span className="ml-0.5 text-xs font-normal text-muted-foreground">{k.unit}</span>}
+              {k.value}{k.unit && <span className="ml-0.5 text-xs font-normal text-muted-foreground">{k.unit.replace(/^in water$/, "in")}</span>}
             </span>
           </div>
         ))}

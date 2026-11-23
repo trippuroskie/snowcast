@@ -28,6 +28,12 @@ THRESHOLDS_IN = (0.1, 0.5, 1.0, 2.0)  # chance the week's water total exceeds ea
 # Resort-reported new snow is typically 10-15 in. per inch of water in the Wasatch (Utah
 # storms average about 14:1, Alcott & Steenburgh 2010). Shown as a rough range only.
 SLR_RANGE = (10, 15)
+# The outlook also keeps each model's raw daily forecast out to 15 days. Only days 1-7 are
+# corrected and graded: the Previous Runs archive (what EMOS is fit on) stops at lead day 7.
+# Saving days 8-15 every morning builds the archive needed to correct and grade them later.
+# Today plus 14 days ahead makes 15. Open-Meteo serves up to 15 days after today and
+# fetch_latest asks for one extra day to close the last one, so 14 ahead is the most it can get.
+OUTLOOK_DAYS = 14
 
 
 def issue_week(today: date) -> tuple[date, date, date]:
@@ -123,24 +129,30 @@ def make_forecast(conn: sqlite3.Connection, today: date | None = None, log=print
 
 
 def make_outlook(conn: sqlite3.Connection, today: date | None = None, log=print) -> dict:
-    """The daily outlook: the next 7 days from today's latest runs.
+    """The daily outlook: the next 7 days from today's latest runs, plus raw days 8-15.
 
-    Same models, leads (1-7 days) and EMOS fit as the weekly forecast, so it is the weekly
-    forecast re-issued each morning. It is saved for the record but not graded on the page.
+    Days 1-7 use the same models, leads and EMOS fit as the weekly forecast, so that part is the
+    weekly forecast re-issued each morning. Each model's daily values run on uncorrected to
+    `horizon_end`, 14 days ahead (15 days counting today). The outlook is saved for the record
+    but not graded on the page.
     """
     today = today or date.today()
+    horizon = today + timedelta(days=OUTLOOK_DAYS)
     return {"kind": "outlook", **_make(conn, today, today + timedelta(days=1),
-                                       today + timedelta(days=7), log)}
+                                       today + timedelta(days=7), log, horizon_end=horizon),
+            "horizon_end": horizon.isoformat()}
 
 
-def _make(conn: sqlite3.Connection, issue: date, start: date, end: date, log=print) -> dict:
+def _make(conn: sqlite3.Connection, issue: date, start: date, end: date, log=print,
+          horizon_end: date | None = None) -> dict:
     fit = fit_emos(training_cases(conn))
     resorts = []
     # From the day before the issue, so the snowpack chart bridges SNOTEL's one-day reporting lag.
     lead_in = issue - timedelta(days=1)
+    last = max(end, horizon_end or end)
     for r in RESORTS:
-        log(f"latest runs {r.key} {lead_in}..{end}")
-        daily = fetch_latest(r, lead_in, end)
+        log(f"latest runs {r.key} {lead_in}..{last}")
+        daily = fetch_latest(r, lead_in, last)
         week = daily.loc[pd.Timestamp(start):pd.Timestamp(end)]
         resorts.append(resort_forecast(r, weekly_totals(week), fit, daily))
     return {

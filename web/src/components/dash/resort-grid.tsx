@@ -4,6 +4,7 @@ import {
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react"
 import { useMemo, useState } from "react"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { useFmt } from "@/lib/units"
 import { cn } from "@/lib/utils"
 import { isOk, type Forecast, type Payload } from "@/types"
 import { RangeBar } from "./range-bar"
@@ -30,6 +31,7 @@ const num = (v: number | null, digits = 1) => (v === null ? <span className="tex
 /** `src` supplies the forecast column: the daily outlook or the frozen weekly forecast. */
 export function ResortGrid({ d, src, selected, onSelect }: { d: Payload; src: Forecast; selected: string; onSelect: (k: string) => void }) {
   const cur = d.snowpack.current
+  const fmt = useFmt()
   const rows = useMemo<Row[]>(() => src.resorts.map((r) => {
     const p = d.snowpack.resorts[r.resort]
     const now = p?.now ?? null
@@ -50,7 +52,7 @@ export function ResortGrid({ d, src, selected, onSelect }: { d: Payload; src: Fo
         <span className="font-medium" title={`${r.station} SNOTEL · ${r.elev.toLocaleString()} ft`}>{r.name}</span>
       ),
     },
-    { accessorKey: "swe", header: "Snowpack", meta: { num: true, w: "sm:w-28" }, sortUndefined: "last", cell: ({ getValue }) => num(getValue() as number | null) },
+    { accessorKey: "swe", header: "Snowpack (water)", meta: { num: true, w: "sm:w-28" }, sortUndefined: "last", cell: ({ getValue }) => num(getValue() as number | null) },
     { accessorKey: "last", header: "Last winter", meta: { num: true, w: "w-28", wide: true }, cell: ({ getValue }) => num(getValue() as number | null) },
     {
       accessorKey: "pctMedian", header: "Of median", meta: { num: true, w: "w-36", wide: true },
@@ -76,13 +78,14 @@ export function ResortGrid({ d, src, selected, onSelect }: { d: Payload; src: Fo
       cell: ({ row: { original: r } }) => r.q ? (
         <div className="ml-auto flex items-center justify-end gap-3">
           <RangeBar q={r.q} max={max} className="w-24" />
-          <div className="w-14 text-right leading-tight" title={`80% range ${r.q.q10.toFixed(1)}–${r.q.q90.toFixed(1)} in`}>
-            <div>{num(r.q.q50)}</div>
+          <div className="w-14 text-right leading-tight" title={`80% range ${fmt.range(r.q.q10, r.q.q90)} of ${fmt.noun}`}>
+            <div>{fmt.amt(r.q.q50)}</div>
+            <div className="text-[10px] text-muted-foreground">{fmt.noun}</div>
           </div>
         </div>
       ) : <span className="text-muted-foreground">–</span>,
     },
-  ], [max, src, d.outlook])
+  ], [max, src, d.outlook, fmt])
 
   const [sorting, setSorting] = useState<SortingState>([])
   const table = useReactTable({
