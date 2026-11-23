@@ -188,3 +188,28 @@ def test_short_record_station_borrows_its_neighbour():
     assert a["borrowed"]["years"] == list(range(2001, 2024))  # own record from 2023-24 on
     assert a["swe"]["2024"][100] == pytest.approx(2.0)  # own station where it has the winter
     assert a["swe"]["2010"][100] == pytest.approx(1.0)  # Snowbird before that
+
+
+def test_new_snow_comes_from_the_qc_truth_not_the_rounded_snowpack():
+    brighton = RESORTS_BY_KEY["brighton"]
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE snotel_daily (triplet TEXT, date TEXT, wteq REAL, snwd REAL, "
+                 "swe_new_in REAL)")
+    rows = []
+    for wy in (2026, 2027):
+        for i, day in enumerate(pd.date_range(f"{wy - 1}-10-01", f"{wy}-09-30")):
+            if wy == 2027 and day > pd.Timestamp("2026-11-17"):
+                break
+            new = 0.05 if wy == 2026 else 0.12
+            if wy == 2027 and i == 20:
+                new = None  # a sensor spike, removed by QC
+            rows.append((brighton.triplet, day.date().isoformat(), 0.12 * i, None, new))
+    conn.executemany("INSERT INTO snotel_daily VALUES (?, ?, ?, ?, ?)", rows)
+    b = site.snowpack(conn, date(2026, 11, 19))["resorts"]["brighton"]
+    day = b["now"]["day"]
+    assert len(b["new"]) == day + 1
+    assert b["new"][0] == pytest.approx(0.12)  # full precision, and Oct 1 is that day's snow only
+    assert b["new"][20] is None
+    # Last winter's total through the same day of the season.
+    assert b["new_to_date"]["2026"] == pytest.approx(0.05 * (day + 1), abs=0.01)
+    assert "2027" not in b["new_to_date"]

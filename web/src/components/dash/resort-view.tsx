@@ -5,7 +5,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { fmtDay, fmtShort, MODEL_NAMES, pct } from "@/lib/format"
-import { thresholdLabel, useFmt, useUnit, type Fmt } from "@/lib/units"
+import { makeFmt, thresholdLabel, useFmt, useUnit, type Fmt } from "@/lib/units"
 import { cn } from "@/lib/utils"
 import { isOk, type Forecast, type OkResort, type Payload, type StationPack } from "@/types"
 import { InfoTip } from "./info-tip"
@@ -48,16 +48,6 @@ const median = (xs: number[]) => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
 }
 
-/** New water on each day of a winter: the rise on the snow pillow, never below zero (melt). */
-function dailyNew(series: (number | null)[] | undefined, upTo: number) {
-  const out: (number | null)[] = []
-  for (let day = 0; day <= upTo; day++) {
-    const v = series?.[day] ?? null
-    const prev = day > 0 ? series?.[day - 1] ?? null : 0
-    out.push(v === null || prev === null ? null : Math.max(0, +(v - prev).toFixed(2)))
-  }
-  return out
-}
 const sum = (xs: (number | null)[]) => xs.reduce<number>((s, v) => s + (v ?? 0), 0)
 
 /* -------------------------------------------------------------------- data for a resort */
@@ -109,7 +99,8 @@ function useResortData(d: Payload, resort: string) {
     const pack = d.snowpack.resorts[resort]
     const now = pack.now
     const src = d.outlook ?? d.forecast
-    const newWater = now ? dailyNew(pack.swe[String(cur)], now.day) : []
+    // QC'd daily new water from the site build (swe_new_in): full precision, spikes removed.
+    const newWater = now ? pack.new ?? [] : []
     const past: Day[] = now
       ? Array.from({ length: 16 }, (_, i) => now.day - 15 + i).filter((day) => day >= 0)
           .map((day) => ({ date: isoOf(day, cur), water: newWater[day] ?? null, kind: "obs" as const }))
@@ -587,14 +578,9 @@ function ModelsCard({ fc, fmt }: { fc: OkResort; fmt: Fmt }) {
 
 function HistoricalView({ d, rd, fmt, resort }: { d: Payload; rd: RD; fmt: Fmt; resort: string }) {
   const { pack, now, cur, newWater } = rd
-  // Season-to-date new water in every winter, read on the same day of the season.
-  const winters = useMemo(() => {
-    if (!now) return []
-    return Object.keys(pack.swe).map(Number).filter((y) => y !== cur).map((y) => {
-      const s = dailyNew(pack.swe[String(y)], now.day)
-      return { y, v: s.filter((v) => v !== null).length > now.day * 0.8 ? sum(s) : null }
-    }).filter((r): r is { y: number; v: number } => r.v !== null)
-  }, [pack, cur, now])
+  // Season-to-date new water in every past winter, read on the same day of the season.
+  const winters = useMemo(() => Object.entries(pack.new_to_date ?? {})
+    .map(([y, v]) => ({ y: Number(y), v })), [pack])
   if (!now) return null
   const season = sum(newWater)
   const med = median(winters.map((w) => w.v))
@@ -636,8 +622,11 @@ function HistoricalView({ d, rd, fmt, resort }: { d: Payload; rd: RD; fmt: Fmt; 
             <CardDescription>Snowfall from Oct 1 to {fmtShort(now.date)}</CardDescription>
           </CardHeader>
           <CardContent className="flex h-44 items-end gap-1.5 sm:gap-2">
-            {recentWinters.map((r) => (
-              <div key={r.y} className="flex h-full flex-1 flex-col items-center justify-end gap-1" title={`${wyLabel(r.y)}: ${fmt.amt(r.v)}`}>
+            {recentWinters.map((r, i) => (
+              // Phones show the last 8 winters so this winter's bar always fits.
+              <div key={r.y} className={cn("min-w-0 flex-1 flex-col items-center justify-end gap-1",
+                     i < recentWinters.length - 8 ? "hidden h-full sm:flex" : "flex h-full")}
+                   title={`${wyLabel(r.y)}: ${fmt.amt(r.v)}`}>
                 <span className={cn("text-[11px] tabular-nums", r.y === cur ? "font-semibold text-primary" : "text-muted-foreground")}>{fmt.bar(r.v)}</span>
                 <div className={cn("w-full rounded-t-sm", r.y === cur ? "bg-primary" : "bg-muted-foreground/35")} style={{ height: `${Math.max(2, (r.v / maxW) * 100)}%` }} />
                 <span className={cn("text-[10px] tabular-nums", r.y === cur ? "font-semibold" : "text-muted-foreground")}>{String(r.y - 1).slice(2)}-{String(r.y).slice(2)}</span>
@@ -648,7 +637,7 @@ function HistoricalView({ d, rd, fmt, resort }: { d: Payload; rd: RD; fmt: Fmt; 
       </div>
 
       <SeasonBars newWater={newWater} cur={cur} fmt={fmt} slr={d.forecast.slr_range} />
-      <TrackRecord d={d} resort={resort} fmt={fmt} />
+      <TrackRecord d={d} resort={resort} />
     </>
   )
 }
@@ -694,7 +683,9 @@ function SeasonBars({ newWater, cur, fmt, slr }: { newWater: (number | null)[]; 
   )
 }
 
-function TrackRecord({ d, resort, fmt }: { d: Payload; resort: string; fmt: Fmt }) {
+/** Always in water, whatever the Snow / Water setting: that's what forecasts are graded on. */
+function TrackRecord({ d, resort }: { d: Payload; resort: string }) {
+  const fmt = makeFmt("water", d.forecast.slr_range)
   const stats = d.by_resort.find((r) => r.resort === resort)
   const rows = d.history.filter((h) => h.resort === resort).slice(-8).reverse()
   const max = Math.max(1, ...rows.map((r) => Math.max(r.q90, r.obs))) * 1.05
@@ -709,7 +700,7 @@ function TrackRecord({ d, resort, fmt }: { d: Payload; resort: string; fmt: Fmt 
         </CardTitle>
         {stats && (
           <CardDescription>
-            {stats.weeks} weeks · range held {pct(stats.inside)} of the time
+            In inches of water, the unit forecasts are graded in · {stats.weeks} weeks · range held {pct(stats.inside)} of the time
             {stats.ncep_nbm_conus ? ` · ${pct(1 - stats.emos / stats.ncep_nbm_conus)} less error than NWS NBM` : ""}
           </CardDescription>
         )}
