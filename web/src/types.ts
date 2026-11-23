@@ -99,6 +99,10 @@ export type StationPack = {
   }
   swe: Record<string, Series>
   depth: Record<string, Series>
+  /** This winter's daily new snow water (QC'd swe_new_in), Oct 1 to the latest reading. */
+  new?: Series | null
+  /** Each past winter's new snow water from Oct 1 to the same day of the season. */
+  new_to_date?: Record<string, number>
 }
 
 export const isOk = (r: Resort): r is OkResort => r.ok

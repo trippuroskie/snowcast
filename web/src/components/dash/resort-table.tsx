@@ -1,5 +1,6 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { inches, pct } from "@/lib/format"
+import { thresholdLabel, useFmt, useUnit } from "@/lib/units"
 import { cn } from "@/lib/utils"
 import { isOk, type Resort } from "@/types"
 import { RangeBar } from "./range-bar"
@@ -7,6 +8,8 @@ import { RangeBar } from "./range-bar"
 export function ResortTable({ resorts, selected, onSelect, max }: {
   resorts: Resort[]; selected: string; onSelect: (k: string) => void; max: number
 }) {
+  const fmt = useFmt()
+  const { slr } = useUnit()
   return (
     <Table className="max-sm:[&_tr[data-state=selected]>*:first-child]:bg-accent">
       <TableHeader>
@@ -14,7 +17,7 @@ export function ResortTable({ resorts, selected, onSelect, max }: {
           <TableHead>Resort</TableHead>
           <TableHead className="text-right">Most likely</TableHead>
           <TableHead className="w-[34%] max-sm:min-w-36">80% range</TableHead>
-          <TableHead className="text-right">1″+ water</TableHead>
+          <TableHead className="text-right">{thresholdLabel(fmt, 1, slr)} {fmt.noun}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -37,13 +40,22 @@ export function ResortTable({ resorts, selected, onSelect, max }: {
             {isOk(r) ? (
               <>
                 <TableCell className="text-right">
-                  <div className="font-mono font-semibold tabular">{inches(r.q50)}</div>
-                  <div className="text-xs text-muted-foreground tabular">≈{r.snow_in[0]}–{r.snow_in[1]}″ snow</div>
+                  {fmt.unit === "snow" ? (
+                    <>
+                      <div className="font-mono font-semibold tabular">{r.snow_in[0]}–{r.snow_in[1]}″</div>
+                      <div className="text-xs text-muted-foreground tabular">{inches(r.q50, 2)} water</div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="font-mono font-semibold tabular">{inches(r.q50)}</div>
+                      <div className="text-xs text-muted-foreground tabular">≈{r.snow_in[0]}–{r.snow_in[1]}″ snow</div>
+                    </>
+                  )}
                 </TableCell>
                 <TableCell>
                   <RangeBar q={r} max={max} />
-                  <div className="mt-1 flex justify-between font-mono text-[11px] text-muted-foreground tabular">
-                    <span>{r.q10.toFixed(1)}</span><span>{r.q90.toFixed(1)}</span>
+                  <div className="mt-1 text-center font-mono text-[11px] text-muted-foreground tabular">
+                    {fmt.range(r.q10, r.q90)}
                   </div>
                 </TableCell>
                 <TableCell className="text-right font-mono tabular">{pct(r.p_over_1)}</TableCell>

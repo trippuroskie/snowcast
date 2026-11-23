@@ -18,8 +18,12 @@ import { HowDiagram } from "@/components/dash/how-diagram"
 import { InfoTip } from "@/components/dash/info-tip"
 import { Overview } from "@/components/dash/overview"
 import { SnowpackView } from "@/components/dash/snowpack-view"
+import { ResortView, type ResortSubview } from "@/components/dash/resort-view"
 import { ForecastVsObserved, Leaderboard, ReplayTimeline, ResortErrors } from "@/components/dash/track-charts"
 import { loadPayload } from "@/lib/data"
+import { UnitProvider } from "@/lib/unit-provider"
+import { thresholdLabel, useFmt, useUnit } from "@/lib/units"
+import { UnitToggle } from "@/components/dash/unit-toggle"
 import { fmtDay, pct } from "@/lib/format"
 import { isOk, type Payload } from "@/types"
 
@@ -38,7 +42,7 @@ export default function App() {
   useEffect(() => { loadPayload().then(setData).catch((e) => setError(String(e.message ?? e))) }, [])
   if (error) return <div className="p-8 text-sm text-destructive">{error}</div>
   if (!data) return <div className="p-8 text-sm text-muted-foreground">Loading…</div>
-  return <TooltipProvider><Dashboard d={data} /></TooltipProvider>
+  return <TooltipProvider><UnitProvider slr={data.forecast.slr_range}><Dashboard d={data} /></UnitProvider></TooltipProvider>
 }
 
 function Dashboard({ d }: { d: Payload }) {
@@ -46,7 +50,7 @@ function Dashboard({ d }: { d: Payload }) {
   const F = d.forecast
   const ok = F.resorts.filter(isOk)
   // The URL hash holds the view: #tab or #tab/resort, so any view can be shared.
-  const [hashTab, hashResort] = location.hash.slice(1).split("/")
+  const [hashTab, hashResort, hashView] = location.hash.slice(1).split("/")
   const [selected, setSelectedState] = useState(() =>
     F.resorts.some((r) => r.resort === hashResort)
       ? hashResort
@@ -54,10 +58,15 @@ function Dashboard({ d }: { d: Payload }) {
   const max = Math.max(1, ...ok.map((r) => r.q90)) * 1.08
   const names = useMemo(() => Object.fromEntries(F.resorts.map((r) => [r.resort, r.name])), [F.resorts])
   const sel = F.resorts.find((r) => r.resort === selected)!
-  const [tab, setTab] = useState(() => (["overview", "week", "snowpack", "record", "how"].includes(hashTab) ? hashTab : "overview"))
-  const syncHash = (t: string, r: string) => window.history.replaceState(null, "", `#${t}/${r}`)
+  const [tab, setTab] = useState(() => (TABS.some((t) => t.value === hashTab) ? hashTab : "overview"))
+  // The resort page keeps its view (current / forecast / historical) as a third part: #resort/alta/forecast.
+  const [view, setViewState] = useState<ResortSubview>(() =>
+    (["current", "forecast", "historical"] as const).find((v) => v === hashView) ?? "current")
+  const syncHash = (t: string, r: string, v: ResortSubview = view) =>
+    window.history.replaceState(null, "", `#${t}/${r}${t === "resort" ? `/${v}` : ""}`)
   const changeTab = (t: string) => { setTab(t); syncHash(t, selected); window.scrollTo({ top: 0 }) }
   const setSelected = (r: string) => { setSelectedState(r); syncHash(tab, r) }
+  const setView = (v: ResortSubview) => { setViewState(v); syncHash(tab, selected, v) }
 
   return (
     // viewport-fit=cover lets the page run under the notch and home indicator, so every edge
@@ -71,7 +80,7 @@ function Dashboard({ d }: { d: Payload }) {
             </div>
             <div className="leading-tight">
               <div className="font-semibold tracking-tight">Snowcast</div>
-              <div className="text-xs text-muted-foreground">Wasatch weekly snow</div>
+              <div className="hidden text-xs text-muted-foreground sm:block">Wasatch weekly snow</div>
             </div>
           </div>
           <div className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
@@ -83,6 +92,7 @@ function Dashboard({ d }: { d: Payload }) {
               <p>Snowcast forecasts new snow water at each resort's SNOTEL station. The graded weekly forecast was issued {fmtDay(F.issued)} for {fmtDay(F.week_start)} – {fmtDay(F.week_end)}.</p>
             </InfoTip>
           </div>
+          <UnitToggle />
           <Button variant="ghost" size="icon" onClick={toggle} aria-label="Toggle dark mode">
             {dark ? <Sun /> : <Moon />}
           </Button>
@@ -93,7 +103,7 @@ function Dashboard({ d }: { d: Payload }) {
         <Tabs value={tab} onValueChange={changeTab} className="gap-6">
           {/* Wider screens: tabs at the top. Phones use the bar at the bottom instead. */}
           <div className="hidden flex-wrap items-center justify-between gap-3 sm:flex">
-            <TabsList className="max-w-full justify-start overflow-x-auto">
+            <TabsList className="max-w-full justify-start overflow-x-auto overflow-y-hidden">
               {TABS.map((t) => <TabsTrigger key={t.value} value={t.value}>{t.label}</TabsTrigger>)}
             </TabsList>
           </div>
@@ -102,12 +112,16 @@ function Dashboard({ d }: { d: Payload }) {
             <Overview d={d} resort={selected} onResort={setSelected} />
           </TabsContent>
 
+          <TabsContent value="resort" className="grid min-w-0 gap-4">
+            <ResortView d={d} resort={selected} onResort={setSelected} view={view} onView={setView} />
+          </TabsContent>
+
           <TabsContent value="week" className="grid min-w-0 gap-4">
             <WeekKpis d={d} />
             <Card>
               <CardHeader>
                 <CardTitle>Next 7 days by resort</CardTitle>
-                <CardDescription>New snow measured as water at each resort's SNOTEL station.</CardDescription>
+                <CardDescription>New snow at each resort's SNOTEL station. Forecast and graded as water; snow is an estimate.</CardDescription>
               </CardHeader>
               <CardContent className="grid gap-3">
                 <ResortTable resorts={F.resorts} selected={selected} onSelect={setSelected} max={max} />
@@ -156,6 +170,8 @@ function Dashboard({ d }: { d: Payload }) {
 }
 
 function WeekKpis({ d }: { d: Payload }) {
+  const fmt = useFmt()
+  const { slr } = useUnit()
   const ok = d.forecast.resorts.filter(isOk)
   const top = [...ok].sort((a, b) => b.q50 - a.q50)[0]
   const likely = ok.filter((r) => r.p_over_1 > 0.5).length
@@ -165,9 +181,11 @@ function WeekKpis({ d }: { d: Payload }) {
   const nbm = d.leaderboard.find((r) => r.key === "ncep_nbm_conus")
   return (
     <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-      <Kpi label="Snowiest station" icon={<Snowflake />} value={top ? `${top.q50.toFixed(2)}″` : "–"} unit="water"
-           note={top ? `${top.name} · ≈${top.snow_in[0]}–${top.snow_in[1]}″ of snow` : undefined} />
-      <Kpi label="Likely to get 1″+ water" icon={<Target />} value={`${likely} of ${ok.length}`} unit="resorts"
+      <Kpi label="Snowiest station" icon={<Snowflake />} value={top ? fmt.amt(top.q50) : "–"} unit={fmt.noun}
+           note={top ? (fmt.unit === "snow"
+             ? `${top.name} · ${top.q50.toFixed(2)}″ of water, about ${top.snow_in[0]}–${top.snow_in[1]}″ of snow`
+             : `${top.name} · ≈${top.snow_in[0]}–${top.snow_in[1]}″ of snow`) : undefined} />
+      <Kpi label={`Likely to get ${thresholdLabel(fmt, 1, slr)} ${fmt.noun}`} icon={<Target />} value={`${likely} of ${ok.length}`} unit="resorts"
            note="More likely than not this week" />
       <Kpi label="Correction to raw models" icon={<SlidersHorizontal />} value={`${lift >= 0 ? "+" : ""}${pct(lift)}`}
            note="Raw models under-forecast the Wasatch" />
@@ -186,6 +204,10 @@ function RecordTab({ d, names }: { d: Payload; names: Record<string, string> }) 
   const named = d.history.map((h) => ({ ...h, resort: names[h.resort] ?? h.resort }))
   return (
     <>
+      <p className="text-sm text-muted-foreground">
+        The track record is in <strong className="font-medium text-foreground">inches of water</strong>, whatever the Snow / Water setting:
+        it's what the snow stations measure, so forecasts and results are compared like for like.
+      </p>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Kpi label="Average weekly error" icon={<Gauge />} value={em ? `${em.crps.toFixed(2)}″` : "–"} unit="water"
              note="CRPS per resort-week; lower is better" />
@@ -329,6 +351,7 @@ function HowTab({ d, resort }: { d: Payload; resort: string }) {
 
 const TABS: { value: string; label: string; short: string; icon: LucideIcon }[] = [
   { value: "overview", label: "Overview", short: "Overview", icon: LayoutDashboard },
+  { value: "resort", label: "Resort", short: "Resort", icon: Mountain },
   { value: "week", label: "Forecast details", short: "Forecast", icon: CalendarDays },
   { value: "snowpack", label: "Snowpack", short: "Snowpack", icon: AreaChart },
   { value: "record", label: "Track record", short: "Record", icon: Target },
@@ -340,7 +363,7 @@ function BottomNav({ tab, onTab }: { tab: string; onTab: (t: string) => void }) 
   return (
     <nav aria-label="Sections"
          className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/90 pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] backdrop-blur sm:hidden">
-      <div className="grid grid-cols-5">
+      <div className="grid grid-cols-6">
         {TABS.map((t) => {
           const on = t.value === tab
           return (
