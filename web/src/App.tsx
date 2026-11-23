@@ -16,9 +16,7 @@ import { ResortTable } from "@/components/dash/resort-table"
 import { HowDiagram } from "@/components/dash/how-diagram"
 import { InfoTip } from "@/components/dash/info-tip"
 import { ModelOutlook } from "@/components/dash/model-outlook"
-import { ResortGrid } from "@/components/dash/resort-grid"
 import { ResortView } from "@/components/dash/resort-view"
-import { SnowpackHistory } from "@/components/dash/snowpack-history"
 import { ForecastVsObserved, Leaderboard, ReplayTimeline, ResortErrors } from "@/components/dash/track-charts"
 import { loadPayload } from "@/lib/data"
 import { UnitProvider } from "@/lib/unit-provider"
@@ -126,20 +124,6 @@ function Dashboard({ d }: { d: Payload }) {
             </TabsContent>
           ) : (
             <ResortView d={d} resort={selected} onResort={setSelected} view={tab} onView={changeTab}>
-              {tab === "current" && (
-                <Card className="gap-2 pb-2">
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-1">
-                      All resorts
-                      <InfoTip label="About this table">
-                        <p>Snowpack is snow water at each resort's SNOTEL station, with the same date last winter.</p>
-                        <p><strong>{d.outlook ? "Next 7 days" : "This week"}</strong>: most likely new snow; the bar shows the 80% range.</p>
-                      </InfoTip>
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="px-2 sm:px-4"><ResortGrid d={d} src={src} selected={selected} onSelect={setSelected} /></CardContent>
-                </Card>
-              )}
               {tab === "forecast" && (
                 <>
                   <Card>
@@ -159,7 +143,6 @@ function Dashboard({ d }: { d: Payload }) {
               )}
               {tab === "historical" && (
                 <>
-                  <SnowpackHistory d={d} resort={selected} />
                   <h2 className="mt-4 text-lg font-semibold tracking-tight">All resorts · how the forecasts have done</h2>
                   <RecordTab d={d} names={names} />
                 </>
