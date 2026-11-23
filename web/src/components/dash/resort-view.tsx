@@ -1,22 +1,20 @@
-import { ArrowRight, CheckCircle2, Mountain, TriangleAlert } from "lucide-react"
-import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react"
-import { Area, Bar, BarChart, CartesianGrid, ComposedChart, Line, ReferenceLine, XAxis, YAxis } from "recharts"
+import { ArrowRight, Mountain } from "lucide-react"
+import { useMemo, type ReactNode } from "react"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { fmtDay, fmtShort, MODEL_NAMES, pct } from "@/lib/format"
-import { makeFmt, thresholdLabel, useFmt, useUnit, type Fmt } from "@/lib/units"
+import { thresholdLabel, useFmt, useUnit, type Fmt } from "@/lib/units"
 import { cn } from "@/lib/utils"
-import { isOk, type Forecast, type OkResort, type Payload, type StationPack } from "@/types"
+import { isOk, type Forecast, type OkResort, type Payload } from "@/types"
 import { InfoTip } from "./info-tip"
 import { RangeBar } from "./range-bar"
 import { SnowpackHistory } from "./snowpack-history"
 
 /*
  * The page for one resort, laid out like a mountain-weather app. The app's three tabs are its views:
- *   Current     what the station has measured lately (a snow report)
- *   Forecast    the past two weeks and the days ahead on one strip, then day by day and by model
- *   Historical  this winter against past winters, and how Snowcast's forecasts did here
+ *   Current     what fell recently (a snow report), plus a short teaser for the forecast
+ *   Forecast    how much snow is forecast, day by day, by model, and at every resort
+ *   Historical  how this season compares to past winters, and how the forecasts have done
  * Each tab adds its all-resorts cards below the resort's own (`children`).
  * Everything is measured as snow water at the resort's SNOTEL station. "Snow" figures are that
  * water times the snow-to-liquid ratio, so they are estimates and are marked with ≈.
@@ -24,8 +22,6 @@ import { SnowpackHistory } from "./snowpack-history"
 
 export type ResortSubview = "current" | "forecast" | "historical"
 
-const SEASON_DAYS = 304 // Oct 1 to Jul 31
-const MONTH_TICKS = [0, 31, 61, 92, 123, 151, 182, 212, 243, 273]
 const BIG_DAY = 0.5 // in of water, about 6″ of snow: drawn in orange
 const WET_DAY = 0.02 // in of water: a model counts as "snowing" at or above this
 
@@ -36,8 +32,6 @@ const isoOf = (day: number, wy: number) => {
   const d = dateOf(day, wy)
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
-const fmtSeasonDay = (day: number) => dateOf(day, 2001).toLocaleDateString("en-US", { month: "short", day: "numeric" })
-const ordinal = (n: number) => `${n}${["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? "th"}`
 const median = (xs: number[]) => {
   if (!xs.length) return null
   const s = [...xs].sort((a, b) => a - b)
@@ -168,7 +162,6 @@ function CurrentView({ d, rd, fmt, onView }: { d: Payload; rd: RD; fmt: Fmt; onV
   const { pack, now, newWater, past, days, src } = rd
   if (!now) return null
   const last5 = sum(newWater.slice(-5))
-  const season = sum(newWater)
   const next1 = days[0]
   const next5 = sum(days.slice(0, 5).map((x) => x.water))
   return (
@@ -184,11 +177,10 @@ function CurrentView({ d, rd, fmt, onView }: { d: Payload; rd: RD; fmt: Fmt; onV
           <CardDescription>Reported {fmtDay(now.date)} by {pack.station} SNOTEL</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-2 gap-y-5 sm:grid-cols-4 sm:divide-x">
+          <div className="grid grid-cols-3 gap-y-5 sm:divide-x">
             <BigStat label="Last 24 hours" value={fmt.amt(newWater[now.day] ?? 0)} hero />
             <BigStat label="Last 5 days" value={fmt.amt(last5)} accent={last5 >= BIG_DAY} />
             <BigStat label="Snow depth" value={now.depth != null ? `${now.depth}″` : "–"} sub="on the ground at the station" />
-            <BigStat label="Season so far" value={fmt.amt(season)} sub={`since Oct 1 · ${now.swe.toFixed(1)}″ water in the pack`} />
           </div>
         </CardContent>
       </Card>
@@ -223,85 +215,18 @@ function CurrentView({ d, rd, fmt, onView }: { d: Payload; rd: RD; fmt: Fmt; onV
           </CardContent>
         </Card>
       </div>
-
-      <SnowpackCard pack={pack} cur={rd.cur} />
     </>
-  )
-}
-
-function SnowpackCard({ pack, cur }: { pack: StationPack; cur: number }) {
-  const now = pack.now!
-  const N = pack.normals
-  const data = useMemo(() => {
-    const thisYear = pack.swe[String(cur)]
-    return Array.from({ length: SEASON_DAYS }, (_, day) => ({
-      day,
-      cur: day <= now.day ? thisYear?.[day] ?? null : null,
-      median: N?.p50[day] ?? null,
-      band: N && N.p10[day] != null && N.p90[day] != null ? [N.p10[day], N.p90[day]] as [number, number] : null,
-    }))
-  }, [pack, cur, now.day, N])
-  const config: ChartConfig = {
-    cur: { label: `${wyLabel(cur)}`, color: "var(--s1)" },
-    median: { label: "Median", color: "var(--foreground)" },
-  }
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-1">
-          Snowpack
-          <InfoTip label="About snowpack">
-            <p>Snow water stored on the {pack.station} pillow, Oct 1 to Jul 31.</p>
-            {N && <p>The band covers the middle 80% of the {N.years} winters {N.first - 1}–{String(N.last).slice(2)}{N.station && N.station !== pack.station ? ` at ${N.station}` : ""}; the dotted line is their median.</p>}
-          </InfoTip>
-        </CardTitle>
-        <CardDescription>
-          {now.pct_median != null
-            ? <><span className="text-lg font-semibold text-primary">{pct(now.pct_median)}</span> of median for {fmtShort(now.date)}</>
-            : "Too little history for a median"}
-          {now.percentile != null && <> · {ordinal(Math.round(now.percentile * 100))} percentile</>}
-          {now.median_peak != null && now.median_peak_day != null && <> · median peak {now.median_peak.toFixed(1)}″ around {fmtSeasonDay(now.median_peak_day)}</>}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <ChartContainer config={config} className="aspect-auto h-[220px] w-full sm:h-[260px]">
-          <ComposedChart data={data} margin={{ left: -8, right: 12, top: 8, bottom: 0 }}>
-            <CartesianGrid vertical={false} />
-            <XAxis dataKey="day" type="number" domain={[0, SEASON_DAYS - 1]} ticks={MONTH_TICKS} tickLine={false} axisLine={false} fontSize={11}
-                   tickFormatter={(v) => dateOf(v, 2001).toLocaleDateString("en-US", { month: "short" })} />
-            <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v) => `${v}″`} />
-            <ChartTooltip cursor={{ stroke: "var(--muted-foreground)", strokeDasharray: "3 3" }}
-                          content={({ payload }) => {
-                            const p = payload?.[0]?.payload as (typeof data)[number] | undefined
-                            if (!p) return null
-                            return (
-                              <div className="grid gap-0.5 rounded-lg border bg-popover px-2.5 py-1.5 text-xs shadow-md tabular-nums">
-                                <span className="font-medium">{fmtSeasonDay(p.day)}</span>
-                                {p.cur != null && <span>This winter <b>{p.cur.toFixed(1)}″</b></span>}
-                                {p.median != null && <span className="text-muted-foreground">Median {p.median.toFixed(1)}″</span>}
-                                {p.band && <span className="text-muted-foreground">80% of winters {p.band[0].toFixed(1)}–{p.band[1].toFixed(1)}″</span>}
-                              </div>
-                            )
-                          }} />
-            {N && <Area dataKey="band" stroke="none" fill="var(--normal-50)" fillOpacity={0.6} isAnimationActive={false} />}
-            {N && <Line dataKey="median" stroke="var(--foreground)" strokeDasharray="1.5 3" strokeLinecap="round" strokeWidth={2} dot={false} isAnimationActive={false} />}
-            <Line dataKey="cur" stroke="var(--s1)" strokeWidth={3} dot={false} isAnimationActive={false} />
-            <ReferenceLine x={now.day} stroke="var(--muted-foreground)" strokeDasharray="2 3" />
-          </ComposedChart>
-        </ChartContainer>
-      </CardContent>
-    </Card>
   )
 }
 
 /* ----------------------------------------------------------------------------- Forecast */
 
 function ForecastView({ d, rd, fmt, resort }: { d: Payload; rd: RD; fmt: Fmt; resort: string }) {
-  const { past, days, fc, src, scale } = rd
+  const { days, fc, src, scale } = rd
   const weekly = d.forecast.resorts.find((r) => r.resort === resort)
   return (
     <>
-      <SnowSummary past={past} days={days} fmt={fmt} />
+      <SnowSummary days={days} fmt={fmt} />
       <div className="grid items-start gap-4 lg:grid-cols-12">
         <Card className="lg:col-span-7">
           <CardHeader>
@@ -331,33 +256,11 @@ function ForecastView({ d, rd, fmt, resort }: { d: Payload; rd: RD; fmt: Fmt; re
   )
 }
 
-/** Past and upcoming snow in 5-day groups, meeting at the latest measured day. */
-function SnowSummary({ past, days, fmt }: { past: Day[]; days: Day[]; fmt: Fmt }) {
-  // Keep complete 5-day groups counted back from the latest measured day (oldest first).
-  const measured = past.length > 5 ? past.slice(past.length % 5) : past
-  const groups: { label: string; days: Day[] }[] = []
-  for (let end = measured.length, n = 1; end > 0; end -= 5, n += 5) {
-    groups.unshift({ label: `Prev ${n}–${n + 4} days`, days: measured.slice(Math.max(0, end - 5), end) })
-  }
+/** Upcoming snow in 5-day groups. Recent measured days live on the Current tab. */
+function SnowSummary({ days, fmt }: { days: Day[]; fmt: Fmt }) {
   const ahead: { label: string; days: Day[] }[] = []
   for (let i = 0; i < days.length; i += 5) ahead.push({ label: `Next ${i + 1}–${Math.min(days.length, i + 5)} days`, days: days.slice(i, i + 5) })
-  const max = Math.max(BIG_DAY, ...[...past, ...days].map((x) => x.water ?? 0))
-  // On narrow screens the strip scrolls; start it on the most recent measured group so
-  // Prev 1–5 and Next 1–5 sit side by side with no leftover gap.
-  const strip = useRef<HTMLDivElement>(null)
-  const lastPrev = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const s = strip.current, m = lastPrev.current
-    if (!s || !m) return
-    const align = () => {
-      if (s.scrollWidth <= s.clientWidth) return
-      const left = m.getBoundingClientRect().left - s.getBoundingClientRect().left + s.scrollLeft
-      s.scrollLeft = Math.max(0, left - 16)
-    }
-    align()
-    const id = requestAnimationFrame(align)
-    return () => cancelAnimationFrame(id)
-  }, [])
+  const max = Math.max(BIG_DAY, ...days.map((x) => x.water ?? 0))
 
   return (
     <Card className="gap-3">
@@ -365,18 +268,13 @@ function SnowSummary({ past, days, fmt }: { past: Day[]; days: Day[]; fmt: Fmt }
         <CardTitle className="flex items-center gap-1">
           Snow summary
           <InfoTip label="About the snow summary">
-            <p>Measured days come from the SNOTEL pillow; days ahead are the forecast (faded). Orange days have about {fmt.unit === "snow" ? `${Math.round(BIG_DAY * 12.5)}″ of snow` : `${BIG_DAY}″ of water`} or more.</p>
+            <p>Days ahead are the forecast (faded). Orange days have about {fmt.unit === "snow" ? `${Math.round(BIG_DAY * 12.5)}″ of snow` : `${BIG_DAY}″ of water`} or more.</p>
             <p>Dashed grey days are past the 7-day corrected forecast: the plain average of the weather models that reach that far, not corrected or graded.</p>
           </InfoTip>
         </CardTitle>
       </CardHeader>
       <CardContent className="px-0 sm:px-6">
-        <div ref={strip} className="flex items-stretch gap-5 overflow-x-auto px-3 pb-1 sm:px-0 xl:justify-center">
-          {groups.map((g, i) => (
-            <div key={g.label} ref={i === groups.length - 1 ? lastPrev : undefined} className="shrink-0">
-              <Group {...g} fmt={fmt} max={max} />
-            </div>
-          ))}
+        <div className="flex items-stretch gap-5 overflow-x-auto px-3 pb-1 sm:px-0 xl:justify-center">
           {ahead.map((g) => <Group key={g.label} {...g} fmt={fmt} max={max} />)}
         </div>
       </CardContent>
@@ -631,98 +529,7 @@ function HistoricalView({ d, rd, fmt, resort }: { d: Payload; rd: RD; fmt: Fmt; 
           </CardContent>
         </Card>
       </div>
-
-      <SeasonBars newWater={newWater} cur={cur} fmt={fmt} slr={d.forecast.slr_range} />
-      <TrackRecord d={d} resort={resort} />
     </>
-  )
-}
-
-function SeasonBars({ newWater, cur, fmt, slr }: { newWater: (number | null)[]; cur: number; fmt: Fmt; slr: [number, number] }) {
-  const mul = fmt.unit === "snow" ? (slr[0] + slr[1]) / 2 : 1
-  const data = newWater.map((v, day) => ({ day, v: v === null ? null : +(v * mul).toFixed(2), big: (v ?? 0) >= BIG_DAY }))
-  const config: ChartConfig = { v: { label: fmt.unit === "snow" ? "Snow (≈in)" : "Water (in)", color: "var(--viz-1)" } }
-  const biggest = [...data].filter((r) => r.v !== null).sort((a, b) => (b.v ?? 0) - (a.v ?? 0))[0]
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Daily snowfall this season</CardTitle>
-        <CardDescription>
-          {wyLabel(cur)}{biggest?.v ? ` · biggest day ${fmtSeasonDay(biggest.day)}, ${fmt.amt(newWater[biggest.day] ?? 0)}` : ""}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <ChartContainer config={config} className="aspect-auto h-[200px] w-full">
-          <BarChart data={data} margin={{ left: -12, right: 8, top: 8, bottom: 0 }}>
-            <CartesianGrid vertical={false} />
-            <XAxis dataKey="day" tickLine={false} axisLine={false} fontSize={11} minTickGap={28} tickFormatter={(v) => fmtSeasonDay(v)} />
-            <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v) => `${v}″`} />
-            <ChartTooltip cursor={{ fill: "var(--muted)", opacity: 0.6 }}
-                          content={({ payload }) => {
-                            const p = payload?.[0]?.payload as (typeof data)[number] | undefined
-                            if (!p) return null
-                            return (
-                              <div className="rounded-lg border bg-popover px-2.5 py-1.5 text-xs shadow-md tabular-nums">
-                                <span className="font-medium">{fmtSeasonDay(p.day)}</span> · {p.v === null ? "no reading" : fmt.amt(newWater[p.day] ?? 0)}
-                              </div>
-                            )
-                          }} />
-            <Bar dataKey="v" isAnimationActive={false} radius={[2, 2, 0, 0]}
-                 shape={(props: unknown) => {
-                   const { x, y, width, height, payload } = props as { x: number; y: number; width: number; height: number; payload: { big: boolean } }
-                   return <rect x={x} y={y} width={width} height={Math.max(0, height)} rx={2} fill={payload.big ? "var(--viz-2)" : "var(--viz-1)"} />
-                 }} />
-          </BarChart>
-        </ChartContainer>
-      </CardContent>
-    </Card>
-  )
-}
-
-/** Always in water, whatever the Snow / Water setting: that's what forecasts are graded on. */
-function TrackRecord({ d, resort }: { d: Payload; resort: string }) {
-  const fmt = makeFmt("water", d.forecast.slr_range)
-  const stats = d.by_resort.find((r) => r.resort === resort)
-  const rows = d.history.filter((h) => h.resort === resort).slice(-8).reverse()
-  const max = Math.max(1, ...rows.map((r) => Math.max(r.q90, r.obs))) * 1.05
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-1">
-          Forecast track record here
-          <InfoTip label="About the track record">
-            <p>Weekly forecasts replayed on past winters (each made by a model that never saw that winter), checked against what the station measured.</p>
-          </InfoTip>
-        </CardTitle>
-        {stats && (
-          <CardDescription>
-            In inches of water, the unit forecasts are graded in · {stats.weeks} weeks · range held {pct(stats.inside)} of the time
-            {stats.ncep_nbm_conus ? ` · ${pct(1 - stats.emos / stats.ncep_nbm_conus)} less error than NWS NBM` : ""}
-          </CardDescription>
-        )}
-      </CardHeader>
-      <CardContent className="grid">
-        <div className="grid grid-cols-[4.5rem_1fr_4.5rem] items-center gap-3 border-b pb-2 text-xs font-medium text-muted-foreground sm:grid-cols-[6rem_1fr_6rem_6rem]">
-          <span>Week of</span><span>Forecast range and result</span><span className="hidden text-right sm:block">Forecast</span><span className="text-right">Fell</span>
-        </div>
-        {rows.map((r) => {
-          const inside = r.obs >= r.q10 && r.obs <= r.q90
-          return (
-            <div key={r.issue} className="grid grid-cols-[4.5rem_1fr_4.5rem] items-center gap-3 border-b py-2.5 text-sm last:border-0 sm:grid-cols-[6rem_1fr_6rem_6rem]">
-              <span className="text-muted-foreground tabular-nums">{fmtShort(r.issue)} <span className="text-[10px]">’{r.issue.slice(2, 4)}</span></span>
-              <RangeBar q={r} max={max} obs={r.obs} />
-              <span className="hidden text-right tabular-nums sm:block">{fmt.amt(r.q50)}</span>
-              <span className="flex items-center justify-end gap-1.5 tabular-nums">
-                {fmt.amt(r.obs)}
-                {inside
-                  ? <CheckCircle2 className="size-3.5 text-viz-1" aria-label="inside range" />
-                  : <TriangleAlert className="size-3.5 text-viz-2" aria-label="outside range" />}
-              </span>
-            </div>
-          )
-        })}
-      </CardContent>
-    </Card>
   )
 }
 

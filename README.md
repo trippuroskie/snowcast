@@ -156,18 +156,16 @@ and grades have to compare like with like.
 
 It has three tabs, all for the resort picked at the top (the bottom bar on phones):
 
-- **Current**: recent snow (last 24 hours, last 5 days), snow depth, the season so far, the last
-  7 days of snowfall, what's coming up, the snowpack against the normal range, and a sortable
-  table of all resorts.
-- **Forecast**: a strip of the last 15 days measured and the next 15 forecast (days 8-15 raw
-  models), a daily table, the 7-day total with its odds, a model comparison, all resorts' 7-day
-  ranges, and the model detail: each model's raw projection with a comparison table and CSV
-  download.
-- **Historical**: season snowfall against past winters on the same date, daily snowfall this
-  season, the forecast track record at that resort, this winter's snowpack against any of the
-  last 20 winters (snow water with the median, mean and shaded middle 50% and 80%, or snow
-  depth) with a ranking of winters on today's date, and the track record across all resorts
-  (every method replayed, Snowcast vs NBM by resort, week by week, forecast vs observed).
+- **Current**: how much snow fell recently — last 24 hours, last 5 days, snow depth, and the
+  last 7 days of snowfall — plus a short teaser for the forecast.
+- **Forecast**: how much snow is forecast — a strip of the next 15 days (days 8-15 raw models),
+  a daily table, the 7-day total with its odds, a model comparison, all resorts' 7-day ranges,
+  and the model detail: each model's raw projection with a comparison table and CSV download.
+- **Historical**: how this season compares to previous seasons — this winter's snowpack against
+  any of the last 20 winters (snow water with the median, mean and shaded middle 50% and 80%,
+  or snow depth), a ranking of winters on today's date, and season snowfall against past
+  winters on the same date — then how the forecasts have done at different resorts (every
+  method replayed, Snowcast vs NBM by resort, week by week, forecast vs observed).
 
 **How it works** (a diagram of one forecast's life and the terms used on the page) is linked from
 the footer. Links from the earlier six-tab layout (`#overview`, `#week`, `#snowpack`, `#record`,
