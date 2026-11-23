@@ -1,6 +1,6 @@
 import {
-  AreaChart, CalendarDays, CheckCircle2, CircleHelp, Gauge, LayoutDashboard, Lock, Moon, Mountain,
-  SlidersHorizontal, Snowflake, Sun, Target, TrendingDown, TriangleAlert, type LucideIcon,
+  ArrowLeft, CalendarDays, CheckCircle2, Gauge, History, Lock, Moon, Snowflake, Sun, Target,
+  TrendingDown, TriangleAlert, type LucideIcon,
 } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { cn } from "@/lib/utils"
@@ -12,17 +12,16 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { Kpi } from "@/components/dash/kpi"
 import { RangeBar, RangeLegend } from "@/components/dash/range-bar"
-import { ResortDetail } from "@/components/dash/resort-detail"
 import { ResortTable } from "@/components/dash/resort-table"
 import { HowDiagram } from "@/components/dash/how-diagram"
 import { InfoTip } from "@/components/dash/info-tip"
-import { Overview } from "@/components/dash/overview"
-import { SnowpackView } from "@/components/dash/snowpack-view"
-import { ResortView, type ResortSubview } from "@/components/dash/resort-view"
+import { ModelOutlook } from "@/components/dash/model-outlook"
+import { ResortGrid } from "@/components/dash/resort-grid"
+import { ResortView } from "@/components/dash/resort-view"
+import { SnowpackHistory } from "@/components/dash/snowpack-history"
 import { ForecastVsObserved, Leaderboard, ReplayTimeline, ResortErrors } from "@/components/dash/track-charts"
 import { loadPayload } from "@/lib/data"
 import { UnitProvider } from "@/lib/unit-provider"
-import { thresholdLabel, useFmt, useUnit } from "@/lib/units"
 import { UnitToggle } from "@/components/dash/unit-toggle"
 import { fmtDay, pct } from "@/lib/format"
 import { isOk, type Payload } from "@/types"
@@ -45,28 +44,36 @@ export default function App() {
   return <TooltipProvider><UnitProvider slr={data.forecast.slr_range}><Dashboard d={data} /></UnitProvider></TooltipProvider>
 }
 
+type Tab = "current" | "forecast" | "historical" | "how"
+const VIEWS = ["current", "forecast", "historical"] as const
+// Links from before the three tabs land on the tab that now holds that content.
+const LEGACY: Record<string, Tab> = { overview: "current", week: "forecast", snowpack: "historical", record: "historical" }
+
+function tabFromHash(hashTab: string, hashView: string | undefined): Tab {
+  if (hashTab === "resort") return VIEWS.find((v) => v === hashView) ?? "current"
+  if (hashTab === "how" || VIEWS.some((v) => v === hashTab)) return hashTab as Tab
+  return LEGACY[hashTab] ?? "current"
+}
+
 function Dashboard({ d }: { d: Payload }) {
   const [dark, toggle] = useTheme()
   const F = d.forecast
-  const ok = F.resorts.filter(isOk)
-  // The URL hash holds the view: #tab or #tab/resort, so any view can be shared.
+  // The URL hash holds the view: #tab/resort, so any view can be shared.
   const [hashTab, hashResort, hashView] = location.hash.slice(1).split("/")
   const [selected, setSelectedState] = useState(() =>
     F.resorts.some((r) => r.resort === hashResort)
       ? hashResort
       : F.resorts.some((r) => r.resort === "brighton") ? "brighton" : F.resorts[0].resort)
-  const max = Math.max(1, ...ok.map((r) => r.q90)) * 1.08
   const names = useMemo(() => Object.fromEntries(F.resorts.map((r) => [r.resort, r.name])), [F.resorts])
-  const sel = F.resorts.find((r) => r.resort === selected)!
-  const [tab, setTab] = useState(() => (TABS.some((t) => t.value === hashTab) ? hashTab : "overview"))
-  // The resort page keeps its view (current / forecast / historical) as a third part: #resort/alta/forecast.
-  const [view, setViewState] = useState<ResortSubview>(() =>
-    (["current", "forecast", "historical"] as const).find((v) => v === hashView) ?? "current")
-  const syncHash = (t: string, r: string, v: ResortSubview = view) =>
-    window.history.replaceState(null, "", `#${t}/${r}${t === "resort" ? `/${v}` : ""}`)
-  const changeTab = (t: string) => { setTab(t); syncHash(t, selected); window.scrollTo({ top: 0 }) }
+  const [tab, setTab] = useState<Tab>(() => tabFromHash(hashTab, hashView))
+  const syncHash = (t: string, r: string) => window.history.replaceState(null, "", `#${t}/${r}`)
+  // Rewrite an old-style link (#overview, #resort/alta/forecast…) to the new form once.
+  useEffect(() => { syncHash(tab, selected) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const changeTab = (t: string) => { setTab(t as Tab); syncHash(t, selected); window.scrollTo({ top: 0 }) }
   const setSelected = (r: string) => { setSelectedState(r); syncHash(tab, r) }
-  const setView = (v: ResortSubview) => { setViewState(v); syncHash(tab, selected, v) }
+  // The daily outlook when there is one; otherwise the frozen weekly forecast.
+  const src = d.outlook ?? F
+  const srcMax = Math.max(1, ...src.resorts.filter(isOk).map((r) => r.q90)) * 1.08
 
   return (
     // viewport-fit=cover lets the page run under the notch and home indicator, so every edge
@@ -104,54 +111,61 @@ function Dashboard({ d }: { d: Payload }) {
           {/* Wider screens: tabs at the top. Phones use the bar at the bottom instead. */}
           <div className="hidden flex-wrap items-center justify-between gap-3 sm:flex">
             <TabsList className="max-w-full justify-start overflow-x-auto overflow-y-hidden">
-              {TABS.map((t) => <TabsTrigger key={t.value} value={t.value}>{t.label}</TabsTrigger>)}
+              {TABS.map((t) => <TabsTrigger key={t.value} value={t.value} className="px-4">{t.label}</TabsTrigger>)}
             </TabsList>
           </div>
 
-          <TabsContent value="overview" className="grid min-w-0 gap-4">
-            <Overview d={d} resort={selected} onResort={setSelected} />
-          </TabsContent>
-
-          <TabsContent value="resort" className="grid min-w-0 gap-4">
-            <ResortView d={d} resort={selected} onResort={setSelected} view={view} onView={setView} />
-          </TabsContent>
-
-          <TabsContent value="week" className="grid min-w-0 gap-4">
-            <WeekKpis d={d} />
-            <Card>
-              <CardHeader>
-                <CardTitle>Next 7 days by resort</CardTitle>
-                <CardDescription>New snow at each resort's SNOTEL station. Forecast and graded as water; snow is an estimate.</CardDescription>
-              </CardHeader>
-              <CardContent className="grid gap-3">
-                <ResortTable resorts={F.resorts} selected={selected} onSelect={setSelected} max={max} />
-                <RangeLegend />
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2"><Mountain className="size-4 text-muted-foreground" />{sel.name}</CardTitle>
-                <CardDescription>
-                  {fmtDay(F.week_start)} – {fmtDay(F.week_end)}. Snow depth assumes {F.slr_range[0]}–{F.slr_range[1]} in. of snow per inch of water.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {isOk(sel) ? <ResortDetail r={sel} max={max} /> : <p className="text-sm text-muted-foreground">{sel.reason}</p>}
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          <TabsContent value="snowpack" className="grid min-w-0 gap-4">
-            <SnowpackView d={d} resort={selected} onResort={setSelected} />
-          </TabsContent>
-
-          <TabsContent value="record" className="grid gap-4">
-            <RecordTab d={d} names={names} />
-          </TabsContent>
-
-          <TabsContent value="how" className="grid gap-4">
-            <HowTab d={d} resort={selected} />
-          </TabsContent>
+          {tab === "how" ? (
+            <TabsContent value="how" className="grid gap-4">
+              <div>
+                <Button variant="ghost" size="sm" className="-ml-2" onClick={() => changeTab("current")}>
+                  <ArrowLeft /> Back
+                </Button>
+              </div>
+              <HowTab d={d} resort={selected} />
+            </TabsContent>
+          ) : (
+            <ResortView d={d} resort={selected} onResort={setSelected} view={tab} onView={changeTab}>
+              {tab === "current" && (
+                <Card className="gap-2 pb-2">
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-1">
+                      All resorts
+                      <InfoTip label="About this table">
+                        <p>Snowpack is snow water at each resort's SNOTEL station, with the same date last winter.</p>
+                        <p><strong>{d.outlook ? "Next 7 days" : "This week"}</strong>: most likely new snow; the bar shows the 80% range.</p>
+                      </InfoTip>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="px-2 sm:px-4"><ResortGrid d={d} src={src} selected={selected} onSelect={setSelected} /></CardContent>
+                </Card>
+              )}
+              {tab === "forecast" && (
+                <>
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>All resorts · {src === d.outlook ? "next 7 days" : "this week"}</CardTitle>
+                      <CardDescription>
+                        {fmtDay(src.week_start)} – {fmtDay(src.week_end)}. Forecast and graded as water at each SNOTEL station; snow is an estimate.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="grid gap-3">
+                      <ResortTable resorts={src.resorts} selected={selected} onSelect={setSelected} max={srcMax} />
+                      <RangeLegend />
+                    </CardContent>
+                  </Card>
+                  <ModelOutlook d={d} resort={selected} />
+                </>
+              )}
+              {tab === "historical" && (
+                <>
+                  <SnowpackHistory d={d} resort={selected} />
+                  <h2 className="mt-4 text-lg font-semibold tracking-tight">All resorts · how the forecasts have done</h2>
+                  <RecordTab d={d} names={names} />
+                </>
+              )}
+            </ResortView>
+          )}
         </Tabs>
       </main>
 
@@ -162,35 +176,12 @@ function Dashboard({ d }: { d: Payload }) {
           Weather data by <a className="underline" href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0) ·
           ECMWF IFS and AIFS © ECMWF, CC BY 4.0 · NOAA NCEP (GFS, NBM), Environment and Climate Change Canada (GEM),
           DWD (ICON) · Snow observations: USDA NRCS SNOTEL.
-          Page built {d.built}.
+          Page built {d.built}. ·{" "}
+          <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => changeTab("how")}>
+            How Snowcast works
+          </button>
         </div>
       </footer>
-    </div>
-  )
-}
-
-function WeekKpis({ d }: { d: Payload }) {
-  const fmt = useFmt()
-  const { slr } = useUnit()
-  const ok = d.forecast.resorts.filter(isOk)
-  const top = [...ok].sort((a, b) => b.q50 - a.q50)[0]
-  const likely = ok.filter((r) => r.p_over_1 > 0.5).length
-  const raw = ok.reduce((s, r) => s + r.ens_mean, 0)
-  const lift = raw > 0 ? ok.reduce((s, r) => s + r.q50, 0) / raw - 1 : 0
-  const em = d.leaderboard.find((r) => r.key === "emos")
-  const nbm = d.leaderboard.find((r) => r.key === "ncep_nbm_conus")
-  return (
-    <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-      <Kpi label="Snowiest station" icon={<Snowflake />} value={top ? fmt.amt(top.q50) : "–"} unit={fmt.noun}
-           note={top ? (fmt.unit === "snow"
-             ? `${top.name} · ${top.q50.toFixed(2)}″ of water, about ${top.snow_in[0]}–${top.snow_in[1]}″ of snow`
-             : `${top.name} · ≈${top.snow_in[0]}–${top.snow_in[1]}″ of snow`) : undefined} />
-      <Kpi label={`Likely to get ${thresholdLabel(fmt, 1, slr)} ${fmt.noun}`} icon={<Target />} value={`${likely} of ${ok.length}`} unit="resorts"
-           note="More likely than not this week" />
-      <Kpi label="Correction to raw models" icon={<SlidersHorizontal />} value={`${lift >= 0 ? "+" : ""}${pct(lift)}`}
-           note="Raw models under-forecast the Wasatch" />
-      <Kpi label="Less error than NWS NBM" icon={<TrendingDown />} value={em && nbm ? pct(1 - em.crps / nbm.crps) : "–"}
-           note={em ? `Over ${em.n} replayed resort-weeks` : undefined} />
     </div>
   )
 }
@@ -349,13 +340,10 @@ function HowTab({ d, resort }: { d: Payload; resort: string }) {
   )
 }
 
-const TABS: { value: string; label: string; short: string; icon: LucideIcon }[] = [
-  { value: "overview", label: "Overview", short: "Overview", icon: LayoutDashboard },
-  { value: "resort", label: "Resort", short: "Resort", icon: Mountain },
-  { value: "week", label: "Forecast details", short: "Forecast", icon: CalendarDays },
-  { value: "snowpack", label: "Snowpack", short: "Snowpack", icon: AreaChart },
-  { value: "record", label: "Track record", short: "Record", icon: Target },
-  { value: "how", label: "How it works", short: "How", icon: CircleHelp },
+const TABS: { value: Tab; label: string; icon: LucideIcon }[] = [
+  { value: "current", label: "Current", icon: Snowflake },
+  { value: "forecast", label: "Forecast", icon: CalendarDays },
+  { value: "historical", label: "Historical", icon: History },
 ]
 
 /** Phones: a fixed tab bar along the bottom, like a native app. */
@@ -363,7 +351,7 @@ function BottomNav({ tab, onTab }: { tab: string; onTab: (t: string) => void }) 
   return (
     <nav aria-label="Sections"
          className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/90 pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] backdrop-blur sm:hidden">
-      <div className="grid grid-cols-6">
+      <div className="grid grid-cols-3">
         {TABS.map((t) => {
           const on = t.value === tab
           return (
@@ -373,7 +361,7 @@ function BottomNav({ tab, onTab }: { tab: string; onTab: (t: string) => void }) 
               <span className={cn("grid h-7 w-12 place-items-center rounded-full transition-colors", on && "bg-primary/15")}>
                 <t.icon className="size-5" strokeWidth={on ? 2.25 : 1.75} />
               </span>
-              {t.short}
+              {t.label}
             </button>
           )
         })}
