@@ -19,6 +19,7 @@ import { ModelOutlook } from "@/components/dash/model-outlook"
 import { ResortView } from "@/components/dash/resort-view"
 import { ForecastVsObserved, Leaderboard, ReplayTimeline, ResortErrors } from "@/components/dash/track-charts"
 import { loadPayload } from "@/lib/data"
+import { SectionCollapseProvider, useExpandAll } from "@/lib/section-collapse"
 import { UnitProvider } from "@/lib/unit-provider"
 import { UnitToggle } from "@/components/dash/unit-toggle"
 import { fmtDay, pct } from "@/lib/format"
@@ -39,7 +40,13 @@ export default function App() {
   useEffect(() => { loadPayload().then(setData).catch((e) => setError(String(e.message ?? e))) }, [])
   if (error) return <div className="p-8 text-sm text-destructive">{error}</div>
   if (!data) return <div className="p-8 text-sm text-muted-foreground">Loading…</div>
-  return <TooltipProvider><UnitProvider slr={data.forecast.slr_range}><Dashboard d={data} /></UnitProvider></TooltipProvider>
+  return (
+    <TooltipProvider>
+      <UnitProvider slr={data.forecast.slr_range}>
+        <SectionCollapseProvider><Dashboard d={data} /></SectionCollapseProvider>
+      </UnitProvider>
+    </TooltipProvider>
+  )
 }
 
 type Tab = "current" | "forecast" | "historical" | "how"
@@ -54,6 +61,7 @@ function tabFromHash(hashTab: string, hashView: string | undefined): Tab {
 }
 
 function Dashboard({ d }: { d: Payload }) {
+  const expandAll = useExpandAll()
   const [dark, toggle] = useTheme()
   const F = d.forecast
   // The URL hash holds the view: #tab/resort, so any view can be shared.
@@ -126,7 +134,7 @@ function Dashboard({ d }: { d: Payload }) {
             <ResortView d={d} resort={selected} onResort={setSelected} view={tab} onView={changeTab}>
               {tab === "forecast" && (
                 <>
-                  <Card>
+                  <Card collapseId="forecast-all-resorts">
                     <CardHeader>
                       <CardTitle>All resorts · {src === d.outlook ? "next 7 days" : "this week"}</CardTitle>
                       <CardDescription>
@@ -141,12 +149,7 @@ function Dashboard({ d }: { d: Payload }) {
                   <ModelOutlook d={d} resort={selected} />
                 </>
               )}
-              {tab === "historical" && (
-                <>
-                  <h2 className="mt-4 text-lg font-semibold tracking-tight">All resorts · how the forecasts have done</h2>
-                  <RecordTab d={d} names={names} />
-                </>
-              )}
+              {tab === "historical" && <RecordTab d={d} names={names} />}
             </ResortView>
           )}
         </Tabs>
@@ -163,6 +166,10 @@ function Dashboard({ d }: { d: Payload }) {
           <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => changeTab("how")}>
             How Snowcast works
           </button>
+          {" · "}
+          <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={expandAll}>
+            Expand all
+          </button>
         </div>
       </footer>
     </div>
@@ -178,29 +185,36 @@ function RecordTab({ d, names }: { d: Payload; names: Record<string, string> }) 
   const named = d.history.map((h) => ({ ...h, resort: names[h.resort] ?? h.resort }))
   return (
     <>
-      <p className="text-sm text-muted-foreground">
-        The track record is in <strong className="font-medium text-foreground">inches of water</strong>, whatever the Snow / Water setting:
-        it's what the snow stations measure, so forecasts and results are compared like for like.
-      </p>
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Kpi label="Average weekly error" icon={<Gauge />} value={em ? `${em.crps.toFixed(2)}″` : "–"} unit="water"
-             note="CRPS per resort-week; lower is better" />
-        <Kpi label="Less error than NWS NBM" icon={<TrendingDown />} value={em && nbm ? pct(1 - em.crps / nbm.crps) : "–"}
-             note={`Same ${em?.n ?? ""} resort-weeks`} />
-        <Kpi label="Range held" icon={<Target />} value={pct(C.inside)} note={`Promised ${pct(C.promised)} over ${C.weeks} weeks`} />
-        <Kpi label="Published & graded" icon={<Lock />} value={d.published.length} unit="resort-weeks"
-             note={d.published.length ? "Frozen Thursday forecasts" : "First grades after this week ends"} />
-      </div>
+      <Card collapseId="historical-track-record">
+        <CardHeader>
+          <CardTitle>All resorts · how the forecasts have done</CardTitle>
+          <CardDescription>
+            The track record is in inches of water, whatever the Snow / Water setting:
+            it's what the snow stations measure, so forecasts and results are compared like for like.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <Kpi label="Average weekly error" icon={<Gauge />} value={em ? `${em.crps.toFixed(2)}″` : "–"} unit="water"
+                 note="CRPS per resort-week; lower is better" />
+            <Kpi label="Less error than NWS NBM" icon={<TrendingDown />} value={em && nbm ? pct(1 - em.crps / nbm.crps) : "–"}
+                 note={`Same ${em?.n ?? ""} resort-weeks`} />
+            <Kpi label="Range held" icon={<Target />} value={pct(C.inside)} note={`Promised ${pct(C.promised)} over ${C.weeks} weeks`} />
+            <Kpi label="Published & graded" icon={<Lock />} value={d.published.length} unit="resort-weeks"
+                 note={d.published.length ? "Frozen Thursday forecasts" : "First grades after this week ends"} />
+          </div>
+        </CardContent>
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
+        <Card collapseId="historical-methods">
           <CardHeader>
             <CardTitle>Every method, replayed</CardTitle>
             <CardDescription>Average weekly error on winters each method hadn't seen. Snowcast ships EMOS.</CardDescription>
           </CardHeader>
           <CardContent><Leaderboard rows={d.leaderboard} /></CardContent>
         </Card>
-        <Card>
+        <Card collapseId="historical-by-resort">
           <CardHeader>
             <CardTitle>By resort</CardTitle>
             <CardDescription>Snowcast against the National Weather Service's NBM, same weeks.</CardDescription>
@@ -209,7 +223,7 @@ function RecordTab({ d, names }: { d: Payload; names: Record<string, string> }) 
         </Card>
       </div>
 
-      <Card>
+      <Card collapseId="historical-week-by-week">
         <CardHeader>
           <CardTitle>Week by week</CardTitle>
           <CardDescription>
@@ -220,14 +234,14 @@ function RecordTab({ d, names }: { d: Payload; names: Record<string, string> }) 
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-12">
-        <Card className="lg:col-span-5">
+        <Card collapseId="historical-forecast-vs-fell" className="lg:col-span-5">
           <CardHeader>
             <CardTitle>Forecast vs what fell</CardTitle>
             <CardDescription>All {d.history.length} replayed resort-weeks. Dots on the dashed line were exactly right.</CardDescription>
           </CardHeader>
           <CardContent><ForecastVsObserved history={named} /></CardContent>
         </Card>
-        <Card className="lg:col-span-7">
+        <Card collapseId="historical-latest-weeks" className="lg:col-span-7">
           <CardHeader>
             <CardTitle>Latest weeks</CardTitle>
             <CardDescription>Published forecasts are graded once their week ends; replayed weeks fill in until then.</CardDescription>

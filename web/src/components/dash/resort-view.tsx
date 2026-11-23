@@ -166,7 +166,7 @@ function CurrentView({ d, rd, fmt, onView }: { d: Payload; rd: RD; fmt: Fmt; onV
   const next5 = sum(days.slice(0, 5).map((x) => x.water))
   return (
     <>
-      <Card>
+      <Card collapseId="current-recent-snow">
         <CardHeader>
           <CardTitle className="flex items-center gap-1">
             Recent snow
@@ -186,7 +186,7 @@ function CurrentView({ d, rd, fmt, onView }: { d: Payload; rd: RD; fmt: Fmt; onV
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-12">
-        <Card className="lg:col-span-7">
+        <Card collapseId="current-snowfall-history" className="lg:col-span-7">
           <CardHeader>
             <CardTitle>Snowfall history</CardTitle>
             <CardDescription>Last 7 days{fmt.unit === "snow" ? ", ≈ inches of snow" : ", inches of water"}</CardDescription>
@@ -197,7 +197,7 @@ function CurrentView({ d, rd, fmt, onView }: { d: Payload; rd: RD; fmt: Fmt; onV
           <CardContent><DayBars days={past.slice(-7)} fmt={fmt} tall /></CardContent>
         </Card>
 
-        <Card className="lg:col-span-5">
+        <Card collapseId="current-coming-up" className="lg:col-span-5">
           <CardHeader>
             <CardTitle>Coming up</CardTitle>
             <CardDescription>{src === d.outlook ? `From the ${fmtShort(src.issued)} model runs` : `Weekly forecast issued ${fmtShort(src.issued)}`}</CardDescription>
@@ -228,7 +228,7 @@ function ForecastView({ d, rd, fmt, resort }: { d: Payload; rd: RD; fmt: Fmt; re
     <>
       <SnowSummary days={days} fmt={fmt} />
       <div className="grid items-start gap-4 lg:grid-cols-12">
-        <Card className="lg:col-span-7">
+        <Card collapseId="forecast-daily" className="lg:col-span-7">
           <CardHeader>
             <CardTitle className="flex items-center gap-1">
               Daily forecast
@@ -263,7 +263,7 @@ function SnowSummary({ days, fmt }: { days: Day[]; fmt: Fmt }) {
   const max = Math.max(BIG_DAY, ...days.map((x) => x.water ?? 0))
 
   return (
-    <Card className="gap-3">
+    <Card collapseId="forecast-snow-summary" className="gap-3">
       <CardHeader>
         <CardTitle className="flex items-center gap-1">
           Snow summary
@@ -403,7 +403,7 @@ function WeekCard({ fc, src, fmt }: { fc: OkResort; src: Forecast; fmt: Fmt }) {
     { label: thresholdLabel(fmt, 2, slr), p: fc.p_over_2 },
   ]
   return (
-    <Card>
+    <Card collapseId="forecast-week-total">
       <CardHeader>
         <CardTitle>{fmtShort(src.week_start)} – {fmtShort(src.week_end)} total</CardTitle>
         <CardDescription>Snowcast's corrected forecast for the 7 days</CardDescription>
@@ -448,7 +448,7 @@ function ModelsCard({ fc, fmt }: { fc: OkResort; fmt: Fmt }) {
     </div>
   )
   return (
-    <Card className="gap-3">
+    <Card collapseId="forecast-models" className="gap-3">
       <CardHeader>
         <CardTitle className="flex items-center gap-1">
           Model comparison
@@ -486,7 +486,7 @@ function HistoricalView({ d, rd, fmt, resort }: { d: Payload; rd: RD; fmt: Fmt; 
       <SnowpackHistory d={d} resort={resort} />
 
       <div className="grid gap-4 lg:grid-cols-12">
-        <Card className="lg:col-span-5">
+        <Card collapseId="historical-season-snowfall" className="lg:col-span-5">
           <CardHeader>
             <CardTitle className="flex items-center gap-1">
               Season snowfall
@@ -510,7 +510,7 @@ function HistoricalView({ d, rd, fmt, resort }: { d: Payload; rd: RD; fmt: Fmt; 
             </p>
           </CardContent>
         </Card>
-        <Card className="lg:col-span-7">
+        <Card collapseId="historical-same-date" className="lg:col-span-7">
           <CardHeader>
             <CardTitle>Same date, recent winters</CardTitle>
             <CardDescription>Snowfall from Oct 1 to {fmtShort(now.date)}</CardDescription>
