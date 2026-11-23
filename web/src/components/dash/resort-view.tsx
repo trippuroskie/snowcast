@@ -12,20 +12,16 @@ import { InfoTip } from "./info-tip"
 import { RangeBar } from "./range-bar"
 
 /*
- * A resort page laid out like a mountain-weather app: one resort, three views.
+ * The page for one resort, laid out like a mountain-weather app. The app's three tabs are its views:
  *   Current     what the station has measured lately (a snow report)
  *   Forecast    the past two weeks and the days ahead on one strip, then day by day and by model
  *   Historical  this winter against past winters, and how Snowcast's forecasts did here
+ * Each tab adds its all-resorts cards below the resort's own (`children`).
  * Everything is measured as snow water at the resort's SNOTEL station. "Snow" figures are that
  * water times the snow-to-liquid ratio, so they are estimates and are marked with ≈.
  */
 
 export type ResortSubview = "current" | "forecast" | "historical"
-const SUBVIEWS: { value: ResortSubview; label: string }[] = [
-  { value: "current", label: "Current" },
-  { value: "forecast", label: "Forecast" },
-  { value: "historical", label: "Historical" },
-]
 
 const SEASON_DAYS = 304 // Oct 1 to Jul 31
 const MONTH_TICKS = [0, 31, 61, 92, 123, 151, 182, 212, 243, 273]
@@ -113,8 +109,9 @@ type RD = ReturnType<typeof useResortData>
 
 /* ------------------------------------------------------------------------------ the page */
 
-export function ResortView({ d, resort, onResort, view, onView }: {
+export function ResortView({ d, resort, onResort, view, onView, children }: {
   d: Payload; resort: string; onResort: (k: string) => void; view: ResortSubview; onView: (v: ResortSubview) => void
+  children?: ReactNode
 }) {
   const rd = useResortData(d, resort)
   const fmt = useFmt()
@@ -129,9 +126,9 @@ export function ResortView({ d, resort, onResort, view, onView }: {
         ))}
       </ToggleGroup>
 
-      {/* Header: the resort, its station, then the three views as underlined tabs. */}
+      {/* Header: the resort and its station. The app's tabs switch the view below it. */}
       <Card className="gap-0 overflow-hidden py-0">
-        <div className="flex flex-wrap items-end gap-x-4 gap-y-2 px-4 pt-4 sm:px-6 sm:pt-5">
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-2 px-4 py-4 sm:px-6 sm:py-5">
           <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
             <Mountain className="size-6" />
           </div>
@@ -148,16 +145,6 @@ export function ResortView({ d, resort, onResort, view, onView }: {
             </InfoTip>
           </div>
         </div>
-        <nav aria-label="Resort views" className="mt-3 flex gap-1 overflow-x-auto border-t px-2 sm:px-4">
-          {SUBVIEWS.map((v) => (
-            <button key={v.value} type="button" onClick={() => onView(v.value)} aria-current={view === v.value ? "page" : undefined}
-                    className={cn("relative shrink-0 px-3 py-3 text-sm font-medium transition-colors",
-                      view === v.value ? "text-primary" : "text-muted-foreground hover:text-foreground")}>
-              {v.label}
-              {view === v.value && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-primary" />}
-            </button>
-          ))}
-        </nav>
       </Card>
 
       {!now ? (
@@ -169,6 +156,7 @@ export function ResortView({ d, resort, onResort, view, onView }: {
       ) : (
         <HistoricalView d={d} rd={rd} fmt={fmt} resort={resort} />
       )}
+      {children}
     </div>
   )
 }
