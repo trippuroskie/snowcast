@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils"
 import { isOk, type Forecast, type OkResort, type Payload, type StationPack } from "@/types"
 import { InfoTip } from "./info-tip"
 import { RangeBar } from "./range-bar"
+import { SnowpackHistory } from "./snowpack-history"
 
 /*
  * The page for one resort, laid out like a mountain-weather app. The app's three tabs are its views:
@@ -584,6 +585,8 @@ function HistoricalView({ d, rd, fmt, resort }: { d: Payload; rd: RD; fmt: Fmt; 
 
   return (
     <>
+      <SnowpackHistory d={d} resort={resort} />
+
       <div className="grid gap-4 lg:grid-cols-12">
         <Card className="lg:col-span-5">
           <CardHeader>

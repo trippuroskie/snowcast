@@ -18,7 +18,6 @@ import { InfoTip } from "@/components/dash/info-tip"
 import { ModelOutlook } from "@/components/dash/model-outlook"
 import { ResortGrid } from "@/components/dash/resort-grid"
 import { ResortView } from "@/components/dash/resort-view"
-import { SnowpackHistory } from "@/components/dash/snowpack-history"
 import { ForecastVsObserved, Leaderboard, ReplayTimeline, ResortErrors } from "@/components/dash/track-charts"
 import { loadPayload } from "@/lib/data"
 import { UnitProvider } from "@/lib/unit-provider"
@@ -159,7 +158,6 @@ function Dashboard({ d }: { d: Payload }) {
               )}
               {tab === "historical" && (
                 <>
-                  <SnowpackHistory d={d} resort={selected} />
                   <h2 className="mt-4 text-lg font-semibold tracking-tight">All resorts · how the forecasts have done</h2>
                   <RecordTab d={d} names={names} />
                 </>
