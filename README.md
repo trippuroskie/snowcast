@@ -154,26 +154,24 @@ new-snow amount). Snow is the forecast water times 10-15 in. per inch of water, 
 Snowpack and the track record are always in water: settled snow is much denser than fresh snow,
 and grades have to compare like with like.
 
-It has six tabs:
+It has three tabs, all for the resort picked at the top (the bottom bar on phones):
 
-- **Overview** (the front page): for the chosen resort, the snowpack now, its share of the
-  median, the difference from last winter on the same date and the daily outlook for the next
-  7 days (with the frozen weekly forecast beside it); a
-  season chart of this winter against last winter and the median and mean of the most recent 20
-  complete winters, with the outlook's range drawn on; and a sortable table of all resorts.
-- **Resort**: one resort laid out like a mountain-weather app, in three views. *Current*: recent
-  snow, snow depth, the season so far and the snowpack against normal. *Forecast*: a strip of the
-  last 15 days measured and the next 15 forecast (days 8-15 raw), a daily table, the 7-day total
-  with its odds, and a model comparison. *Historical*: season snowfall against past winters,
-  daily snowfall this season, and the forecast track record at that resort.
-- **Forecast details**: the week's numbers per resort, the chance of 0.1 to 2 in. of water and
-  each model's input.
-- **Snowpack**: each model's raw projection for the week, a model comparison table with CSV
-  download, and this winter against chosen past winters with the 20-winter normal range.
-- **Track record**: every method replayed, Snowcast vs NBM by resort, a week-by-week replay and
-  forecast vs observed.
-- **How it works**: a diagram of one forecast's life (Thursday issue, the week, Friday grading)
-  filled with this week's numbers, plus the terms used on the page.
+- **Current**: recent snow (last 24 hours, last 5 days), snow depth, the season so far, the last
+  7 days of snowfall, what's coming up, the snowpack against the normal range, and a sortable
+  table of all resorts.
+- **Forecast**: a strip of the last 15 days measured and the next 15 forecast (days 8-15 raw
+  models), a daily table, the 7-day total with its odds, a model comparison, all resorts' 7-day
+  ranges, and the model detail: each model's raw projection with a comparison table and CSV
+  download.
+- **Historical**: season snowfall against past winters on the same date, daily snowfall this
+  season, the forecast track record at that resort, this winter's snowpack against any of the
+  last 20 winters (snow water with the median, mean and shaded middle 50% and 80%, or snow
+  depth) with a ranking of winters on today's date, and the track record across all resorts
+  (every method replayed, Snowcast vs NBM by resort, week by week, forecast vs observed).
+
+**How it works** (a diagram of one forecast's life and the terms used on the page) is linked from
+the footer. Links from the earlier six-tab layout (`#overview`, `#week`, `#snowpack`, `#record`,
+`#resort/<resort>/<view>`) open the tab that now holds that content.
 
 The front end lives in `web/` (Vite, React, Tailwind, shadcn/ui, TanStack Table, Recharts) and
 builds into one file that is committed as the Python template, so the server only needs Python,
