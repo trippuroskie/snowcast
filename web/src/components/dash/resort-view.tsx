@@ -11,8 +11,8 @@ import { ReplayTimeline } from "./track-charts"
 import { SnowpackHistory } from "./snowpack-history"
 
 /*
- * One page for the picked resort: snow summary (scroll back through measured days, then the
- * forecast), this winter's snowpack and snowfall, and the week-by-week forecast track record.
+ * One page for the picked resort: season snowfall, snow summary (scroll back through measured
+ * days, then the forecast), this winter's snowpack, Snowiest, and the week-by-week track record.
  * Everything is measured as snow water at the resort's SNOTEL station. "Snow" figures are that
  * water times the snow-to-liquid ratio, so they are estimates and are marked with ≈.
  */
@@ -146,9 +146,9 @@ export function ResortView({ d, resort, onResort }: {
         <Card><CardContent className="text-sm text-muted-foreground">No recent reading from {pack.station} SNOTEL.</CardContent></Card>
       ) : (
         <>
+          <SeasonSnowfall pack={pack} now={now} cur={cur} newWater={newWater} fmt={fmt} />
           <SnowSummary past={past} days={days} fmt={fmt} />
           <SnowpackHistory d={d} resort={resort} />
-          <SeasonSnowfall pack={pack} now={now} cur={cur} newWater={newWater} fmt={fmt} />
           <Card collapseId="historical-week-by-week">
             <CardHeader>
               <CardTitle>Week by week</CardTitle>

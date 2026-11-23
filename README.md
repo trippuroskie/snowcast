@@ -156,13 +156,13 @@ and grades have to compare like with like.
 
 It is a single page for the resort picked at the top:
 
+- **Season snowfall**: this winter's total against the median and its rank on this date.
 - **Snow summary**: a horizontally scrolling strip of daily bars — measured season-to-date on
   the left, then the next 15 days of forecast (days 8–15 raw models). The default view is the
   forecast; scroll left to see past measured days.
 - **Season snowpack**: this winter's snowpack against any of the last 20 winters (snow water
   with the median, mean and shaded middle 50% and 80%, or snow depth), Season/Month/Week
   windows, and a ranking of winters on today's date (Snowiest).
-- **Season snowfall**: this winter's total against the median and its rank on this date.
 - **Week by week**: each week's forecast range against what fell, with resort and season chips.
 
 **How it works** (a diagram of one forecast's life and the terms used on the page) is linked from
