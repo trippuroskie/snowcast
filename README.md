@@ -154,22 +154,21 @@ new-snow amount). Snow is the forecast water times 10-15 in. per inch of water, 
 Snowpack and the track record are always in water: settled snow is much denser than fresh snow,
 and grades have to compare like with like.
 
-It has three tabs, all for the resort picked at the top (the bottom bar on phones):
+It is a single page for the resort picked at the top:
 
-- **Current**: how much snow fell recently — last 24 hours, last 5 days, snow depth, and the
-  last 7 days of snowfall — plus a short teaser for the forecast.
-- **Forecast**: how much snow is forecast — a strip of the next 15 days (days 8-15 raw models),
-  a daily table, the 7-day total with its odds, a model comparison, all resorts' 7-day ranges,
-  and the model detail: each model's raw projection with a comparison table and CSV download.
-- **Historical**: how this season compares to previous seasons — this winter's snowpack against
-  any of the last 20 winters (snow water with the median, mean and shaded middle 50% and 80%,
-  or snow depth), a ranking of winters on today's date, and season snowfall against past
-  winters on the same date — then how the forecasts have done at different resorts (every
-  method replayed, Snowcast vs NBM by resort, week by week, forecast vs observed).
+- **Snow summary**: a horizontally scrolling strip of daily bars — measured season-to-date on
+  the left, then the next 15 days of forecast (days 8–15 raw models). The default view is the
+  forecast; scroll left to see past measured days.
+- **Season snowpack**: this winter's snowpack against any of the last 20 winters (snow water
+  with the median, mean and shaded middle 50% and 80%, or snow depth), Season/Month/Week
+  windows, and a ranking of winters on today's date (Snowiest).
+- **Season snowfall**: this winter's total against the median and its rank on this date.
+- **Week by week**: each week's forecast range against what fell, with resort and season chips.
 
 **How it works** (a diagram of one forecast's life and the terms used on the page) is linked from
-the footer. Links from the earlier six-tab layout (`#overview`, `#week`, `#snowpack`, `#record`,
-`#resort/<resort>/<view>`) open the tab that now holds that content.
+the footer. Old tab links (`#current`, `#forecast`, `#historical`, and the earlier six-tab
+hashes `#overview`, `#week`, `#snowpack`, `#record`, `#resort/<resort>/<view>`) open the same
+page for that resort.
 
 The front end lives in `web/` (Vite, React, Tailwind, shadcn/ui, TanStack Table, Recharts) and
 builds into one file that is committed as the Python template, so the server only needs Python,
