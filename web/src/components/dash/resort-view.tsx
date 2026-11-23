@@ -1,5 +1,5 @@
 import { ArrowRight, CheckCircle2, Mountain, TriangleAlert } from "lucide-react"
-import { useEffect, useMemo, useRef, type ReactNode } from "react"
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react"
 import { Area, Bar, BarChart, CartesianGrid, ComposedChart, Line, ReferenceLine, XAxis, YAxis } from "recharts"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart"
@@ -296,11 +296,11 @@ function SnowpackCard({ pack, cur }: { pack: StationPack; cur: number }) {
 /* ----------------------------------------------------------------------------- Forecast */
 
 function ForecastView({ d, rd, fmt, resort }: { d: Payload; rd: RD; fmt: Fmt; resort: string }) {
-  const { past, days, fc, src, now, scale } = rd
+  const { past, days, fc, src, scale } = rd
   const weekly = d.forecast.resorts.find((r) => r.resort === resort)
   return (
     <>
-      <SnowSummary past={past} days={days} fmt={fmt} lastDate={now?.date} />
+      <SnowSummary past={past} days={days} fmt={fmt} />
       <div className="grid items-start gap-4 lg:grid-cols-12">
         <Card className="lg:col-span-7">
           <CardHeader>
@@ -330,24 +330,32 @@ function ForecastView({ d, rd, fmt, resort }: { d: Payload; rd: RD; fmt: Fmt; re
   )
 }
 
-/** The signature strip: two weeks back, the latest day in the middle, the days ahead. */
-function SnowSummary({ past, days, fmt, lastDate }: { past: Day[]; days: Day[]; fmt: Fmt; lastDate?: string }) {
-  const latest = past[past.length - 1]
-  const back = past.slice(0, -1)
-  // Group the past into fives counted back from the latest day (oldest first), and the future into fives.
+/** Past and upcoming snow in 5-day groups, meeting at the latest measured day. */
+function SnowSummary({ past, days, fmt }: { past: Day[]; days: Day[]; fmt: Fmt }) {
+  // Keep complete 5-day groups counted back from the latest measured day (oldest first).
+  const measured = past.length > 5 ? past.slice(past.length % 5) : past
   const groups: { label: string; days: Day[] }[] = []
-  for (let end = back.length, n = 1; end > 0; end -= 5, n += 5) {
-    groups.unshift({ label: `Prev ${n}–${n + 4} days`, days: back.slice(Math.max(0, end - 5), end) })
+  for (let end = measured.length, n = 1; end > 0; end -= 5, n += 5) {
+    groups.unshift({ label: `Prev ${n}–${n + 4} days`, days: measured.slice(Math.max(0, end - 5), end) })
   }
   const ahead: { label: string; days: Day[] }[] = []
   for (let i = 0; i < days.length; i += 5) ahead.push({ label: `Next ${i + 1}–${Math.min(days.length, i + 5)} days`, days: days.slice(i, i + 5) })
   const max = Math.max(BIG_DAY, ...[...past, ...days].map((x) => x.water ?? 0))
-  // On narrow screens the strip scrolls; start it centred on the latest day.
+  // On narrow screens the strip scrolls; start it on the most recent measured group so
+  // Prev 1–5 and Next 1–5 sit side by side with no leftover gap.
   const strip = useRef<HTMLDivElement>(null)
-  const middle = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const s = strip.current, m = middle.current
-    if (s && m && s.scrollWidth > s.clientWidth) s.scrollLeft = m.offsetLeft - s.offsetLeft - (s.clientWidth - m.clientWidth) / 2
+  const lastPrev = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const s = strip.current, m = lastPrev.current
+    if (!s || !m) return
+    const align = () => {
+      if (s.scrollWidth <= s.clientWidth) return
+      const left = m.getBoundingClientRect().left - s.getBoundingClientRect().left + s.scrollLeft
+      s.scrollLeft = Math.max(0, left - 16)
+    }
+    align()
+    const id = requestAnimationFrame(align)
+    return () => cancelAnimationFrame(id)
   }, [])
 
   return (
@@ -362,15 +370,12 @@ function SnowSummary({ past, days, fmt, lastDate }: { past: Day[]; days: Day[]; 
         </CardTitle>
       </CardHeader>
       <CardContent className="px-0 sm:px-6">
-        <div ref={strip} className="flex items-stretch gap-3 overflow-x-auto px-4 pb-1 sm:px-0 xl:justify-center">
-          {groups.map((g) => <Group key={g.label} {...g} fmt={fmt} max={max} />)}
-          {latest && (
-            <div ref={middle} className="flex w-28 shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-foreground px-3 py-3 text-background">
-              <span className="text-xs font-medium opacity-80">Last 24 hours</span>
-              <span className="text-4xl font-semibold tracking-tight tabular-nums">{fmt.amt(latest.water ?? 0).replace("≈", "")}</span>
-              <span className="text-center text-[11px] leading-tight opacity-70">{lastDate ? fmtShort(lastDate) : ""}<br />measured</span>
+        <div ref={strip} className="flex items-stretch gap-5 overflow-x-auto px-3 pb-1 sm:px-0 xl:justify-center">
+          {groups.map((g, i) => (
+            <div key={g.label} ref={i === groups.length - 1 ? lastPrev : undefined} className="shrink-0">
+              <Group {...g} fmt={fmt} max={max} />
             </div>
-          )}
+          ))}
           {ahead.map((g) => <Group key={g.label} {...g} fmt={fmt} max={max} />)}
         </div>
       </CardContent>
