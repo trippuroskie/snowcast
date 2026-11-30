@@ -65,11 +65,13 @@ export function Freshness({ d }: { d: Payload }) {
   const age = now.getTime() - built.getTime()
   const stale = age > STALE_HOURS * 3600_000
   const { next, forecast } = nextRuns(now, d.schedule?.daily_utc ?? "12:30", d.schedule?.forecast_weekday ?? 4)
-  const obsThrough = Object.values(d.snowpack.resorts)
-    .map((r) => r.now?.date)
-    .filter((x): x is string => !!x)
-    .sort()
-    .pop()
+  // Readings are only as current as the station furthest behind; name any that lag the newest.
+  const stations = Object.values(d.snowpack.resorts).map((r) => ({ name: r.name, date: r.now?.date ?? null }))
+  const dates = stations.map((s) => s.date).filter((x): x is string => !!x).sort()
+  const newest = dates[dates.length - 1]
+  const obsThrough = dates[0] // oldest station; a station with no reading is listed under `behind`
+  const behind = newest ? stations.filter((s) => s.date !== newest) : []
+  const runTime = next.toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" })
 
   return (
     <div
@@ -92,7 +94,12 @@ export function Freshness({ d }: { d: Payload }) {
         <span className="whitespace-nowrap">
           Next update ~{fmtWhen(next)} MT <span className="opacity-80">({until(next.getTime() - now.getTime())})</span>
         </span>
-        {obsThrough && <span className="hidden whitespace-nowrap sm:inline">Snow readings through {fmtShort(obsThrough)}</span>}
+        {newest && (
+          <span className="hidden whitespace-nowrap sm:inline">
+            Snow readings through {fmtShort(obsThrough)}
+            {behind.length > 0 && <> ({behind.length} station{behind.length > 1 ? "s" : ""} behind)</>}
+          </span>
+        )}
         <span className="hidden whitespace-nowrap sm:inline">Next graded forecast {fmtDate(forecast)}</span>
         {stale && (
           <span className="basis-full font-medium">
@@ -102,10 +109,14 @@ export function Freshness({ d }: { d: Payload }) {
       </div>
       <InfoTip label="How fresh is this data?">
         <p>
-          {obsThrough && <><strong>Snow readings through {fmtShort(obsThrough)}.</strong>{" "}</>}
+          {newest && <><strong>Snow readings through {fmtShort(obsThrough)}.</strong>{" "}</>}
           <strong>Next graded forecast {fmtDate(forecast)}.</strong>
         </p>
-        <p>The page rebuilds once a day, around 5:30 AM Mountain Time. Each run pulls the latest
+        {behind.length > 0 && (
+          <p>Newest reading is {fmtShort(newest)}. Behind:{" "}
+            {behind.map((s) => `${s.name} (${s.date ? fmtShort(s.date) : "no recent reading"})`).join(", ")}.</p>
+        )}
+        <p>The page rebuilds once a day, around {runTime} Mountain Time. Each run pulls the latest
           weather-model forecasts and the newest SNOTEL snow-station readings.</p>
         <p>SNOTEL readings are end-of-day, so the newest measured day is usually yesterday.</p>
         <p>The graded weekly forecast is issued and frozen on Thursdays; the daily outlook between
