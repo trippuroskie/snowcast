@@ -73,6 +73,10 @@ export type Payload = {
   published: { issue: string; resort: string; q10: number; q50: number; q90: number; obs: number; crps: number }[]
   snowpack: { current: number; resorts: Record<string, StationPack> }
   built: string
+  /** UTC timestamp of the build (absent on pages built before it was added). */
+  built_at?: string
+  /** The daily update's time ("HH:MM" UTC) and the ISO weekday (1=Mon) the graded forecast is issued. */
+  schedule?: { daily_utc: string; forecast_weekday: number }
 }
 
 type Series = (number | null)[]

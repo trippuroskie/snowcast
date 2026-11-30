@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import date
+from datetime import UTC, date, datetime
 from importlib import resources
 from pathlib import Path
 
@@ -20,6 +20,8 @@ from scipy.special import ndtr
 from . import emos, store
 from .config import RESORTS, RESORTS_BY_KEY
 from .report import label
+
+UPDATE_UTC = "12:30"  # the daily Update workflow's cron time; keep in step with update.yml
 
 SHOWN_METHODS = ["emos", "lgbm_quantile", "corrected_ensemble", "ensemble", "corrected_mean",
                  "mean", "ncep_nbm_conus", "climatology", "gfs_seamless", "ecmwf_ifs025"]
@@ -265,6 +267,10 @@ def build(forecast_dir: Path, reports: Path, data: Path, out_dir: Path,
         "published": published_record(conn, forecast_dir, today),
         "snowpack": snowpack(conn, today),
         "built": today.isoformat(),
+        # When this build ran, and when the daily job runs (see .github/workflows/update.yml), so
+        # the page can say how fresh it is and when the next update is due.
+        "built_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "schedule": {"daily_utc": UPDATE_UTC, "forecast_weekday": 4},
     }
     template = resources.files("snowcast").joinpath("templates/index.html").read_text()
     # Embedded as JSON inside a <script type="application/json"> block; "</" is escaped so the

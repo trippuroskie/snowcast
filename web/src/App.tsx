@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { HowDiagram } from "@/components/dash/how-diagram"
+import { Freshness } from "@/components/dash/freshness"
 import { InfoTip } from "@/components/dash/info-tip"
 import { ResortView } from "@/components/dash/resort-view"
 import { loadPayload } from "@/lib/data"
@@ -104,6 +105,7 @@ function Dashboard({ d }: { d: Payload }) {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-6">
+        <Freshness d={d} />
         {how ? (
           <div className="grid gap-4">
             <div>
