@@ -9,6 +9,7 @@ import { isOk, type Forecast, type OkResort, type Payload } from "@/types"
 import { InfoTip } from "./info-tip"
 import { ReplayTimeline } from "./track-charts"
 import { SnowpackHistory } from "./snowpack-history"
+import { WinnerGrid } from "./winner-grid"
 
 /*
  * One page for the picked resort: season snowfall, snow summary (scroll back through measured
@@ -158,6 +159,7 @@ export function ResortView({ d, resort, onResort }: {
               <ReplayTimeline history={d.history} names={names} resort={resort} />
             </CardContent>
           </Card>
+          {d.matchups && <WinnerGrid m={d.matchups} names={names} resort={resort} />}
         </>
       )}
     </div>

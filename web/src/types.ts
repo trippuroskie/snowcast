@@ -71,12 +71,29 @@ export type Payload = {
     ensemble?: number
   }[]
   published: { issue: string; resort: string; q10: number; q50: number; q90: number; obs: number; crps: number }[]
+  /** Every replayed resort-week with each forecast's number and score (absent on older pages). */
+  matchups?: Matchups
   snowpack: { current: number; resorts: Record<string, StationPack> }
   built: string
   /** UTC timestamp of the build (absent on pages built before it was added). */
   built_at?: string
   /** The daily update's time ("HH:MM" UTC) and the ISO weekday (1=Mon) the graded forecast is issued. */
   schedule?: { daily_utc: string; forecast_weekday: number }
+}
+
+/** `point` and `crps` follow the order of `methods` (ours first); null where a model had no forecast. */
+export type Matchups = {
+  methods: string[]
+  rows: {
+    issue: string
+    resort: string
+    season: string
+    obs: number
+    q10: number
+    q90: number
+    point: (number | null)[]
+    crps: (number | null)[]
+  }[]
 }
 
 type Series = (number | null)[]
