@@ -1,11 +1,13 @@
+import { ChevronDown } from "lucide-react"
 import { Fragment, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { fmtShort } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import type { Matchups } from "@/types"
+import type { HistoryRow, Matchups } from "@/types"
 import { InfoTip } from "./info-tip"
+import { ReplayTimeline } from "./track-charts"
 
 /*
  * Who called it best: every replayed resort-week, labelled with the forecast that came closest
@@ -48,14 +50,16 @@ function winnerOf(crps: (number | null)[]): number {
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null)
 
-export function WinnerGrid({ m, names, resort }: {
-  m: Matchups; names: Record<string, string>; resort: string
+/** How we did: who came closest each week, then (folded) our range against what fell. */
+export function HowWeDid({ m, history, names, resort }: {
+  m: Matchups; history: HistoryRow[]; names: Record<string, string>; resort: string
 }) {
   const seasons = useMemo(() => [...new Set(m.rows.map((r) => r.season))]
     .filter((s) => m.rows.filter((r) => r.season === s).length > 20).sort(), [m])
   const [season, setSeason] = useState(seasons[seasons.length - 1] ?? "all")
   const [open, setOpen] = useState<string | null>(null)
   const [all, setAll] = useState(false)
+  const [ranges, setRanges] = useState(false)
   const resorts = Object.keys(names)
   const rows = useMemo(() => m.rows.filter((r) => season === "all" || r.season === season), [m, season])
 
@@ -72,20 +76,26 @@ export function WinnerGrid({ m, names, resort }: {
   const byKey = useMemo(() => new Map(rows.map((r) => [`${r.resort}|${r.issue}`, r])), [rows])
   const issues = useMemo(() => [...new Set(rows.map((r) => r.issue))].sort().reverse(), [rows])
   const shown = all ? issues : issues.slice(0, FIRST_WEEKS)
+  const mine = history.filter((h) => h.resort === resort && (season === "all" || h.season === season))
+  const inside = mine.filter((h) => h.obs >= h.q10 && h.obs <= h.q90).length
+  const rangeLine = mine.length
+    ? `${inside} of ${mine.length} weeks landed inside our 80% range`
+    : "No replayed weeks for this resort"
   const src = (k: number) => SOURCES[m.methods[k]] ?? { name: m.methods[k], short: m.methods[k], color: "var(--viz-muted)" }
 
   return (
-    <Card collapseId="historical-who-called-it">
+    <Card collapseId="historical-how-we-did">
       <CardHeader>
         <CardTitle className="flex items-center gap-1">
-          Who called it best
-          <InfoTip label="About who called it best">
+          How we did
+          <InfoTip label="About how we did">
+            <p>The two winters replayed week by week as if Snowcast had been running, graded against SNOTEL in inches of snow water.</p>
             <p>Each square is one resort in one week of the replayed winters, labelled with the forecast that came closest to what SNOTEL measured (lowest CRPS, in inches of water).</p>
             <p>When the top two were within {CLOSE} in. of water it's a close call (≈), so dry weeks where everyone said zero don't count as wins.</p>
             <p><strong>Count the wins, but judge by the average miss.</strong> One of six models often lands closest by luck in a given week, then misses badly the next. Snowcast is rarely the single closest but almost never far off.</p>
           </InfoTip>
         </CardTitle>
-        <CardDescription>Which forecast came closest, at every resort, every week. Tap a square for the numbers.</CardDescription>
+        <CardDescription>Every week of the replayed winters, against what SNOTEL measured.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-5">
         <ToggleGroup type="single" variant="outline" size="sm" className="flex-wrap" value={season}
@@ -93,6 +103,11 @@ export function WinnerGrid({ m, names, resort }: {
           {seasons.map((s) => <ToggleGroupItem key={s} value={s} className="px-2.5">{s}</ToggleGroupItem>)}
           <ToggleGroupItem value="all" className="px-2.5">All</ToggleGroupItem>
         </ToggleGroup>
+
+        <div className="grid gap-0.5">
+          <h3 className="font-medium">Who called it best</h3>
+          <p className="text-sm text-muted-foreground">Which forecast came closest each week. Tap a square for the numbers.</p>
+        </div>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {summary.map((s) => {
@@ -176,6 +191,23 @@ export function WinnerGrid({ m, names, resort }: {
               {all ? "Show fewer weeks" : `Show all ${issues.length} weeks`}
             </Button>
           )}
+        </div>
+
+        <div className="grid gap-3 border-t pt-4">
+          <button type="button" aria-expanded={ranges} onClick={() => setRanges((r) => !r)}
+                  className="flex min-h-11 items-center justify-between gap-3 text-left focus-visible:outline-2 focus-visible:outline-ring">
+            <span className="grid gap-0.5">
+              <span className="font-medium">Our range each week · {names[resort]}</span>
+              <span className="text-sm text-muted-foreground tabular">{rangeLine}</span>
+            </span>
+            <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", ranges && "rotate-180")} />
+          </button>
+          {ranges && (season === "all" ? seasons : [season]).map((s) => (
+            <div key={s} className="grid gap-1">
+              {season === "all" && <span className="text-xs font-medium text-muted-foreground">{s}</span>}
+              <ReplayTimeline history={history} names={names} resort={resort} season={s} />
+            </div>
+          ))}
         </div>
       </CardContent>
     </Card>
