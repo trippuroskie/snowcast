@@ -99,6 +99,41 @@ def by_resort(weekly_scored: pd.DataFrame) -> list[dict]:
     return out
 
 
+# Forecasts compared week by week in "Who called it best": ours first, then the raw models and
+# the typical week for the date. Each one's weekly score is CRPS (the plain miss for one number).
+MATCHUP_METHODS = ["emos", "ncep_nbm_conus", "gfs_seamless", "ecmwf_ifs025",
+                   "ecmwf_aifs025_single", "gem_seamless", "climatology"]
+
+
+def matchups(weekly_scored: pd.DataFrame) -> dict:
+    """Every replayed resort-week with each forecast's number and score, for the winner grid.
+
+    Rows are compact: `point` and `crps` follow the order of `methods`, null where a model
+    has no forecast that week (AIFS starts later). Only weeks our forecast was scored are kept.
+    """
+    ws = weekly_scored[weekly_scored["method"].isin(MATCHUP_METHODS)]
+    weeks = _emos_rows(weekly_scored).set_index(["resort", "issue"])
+    has_point = "point" in ws.columns
+    crps = ws.pivot_table(index=["resort", "issue"], columns="method", values="crps", aggfunc="first")
+    point = ws.pivot_table(index=["resort", "issue"], columns="method", values="point",
+                           aggfunc="first") if has_point else pd.DataFrame(index=crps.index)
+
+    def cell(frame: pd.DataFrame, key: tuple, m: str, nd: int) -> float | None:
+        if m not in frame.columns or key not in frame.index:
+            return None
+        v = frame.at[key, m]
+        return None if pd.isna(v) else round(float(v), nd)
+
+    rows = []
+    for key, w in weeks.iterrows():
+        rows.append({"issue": pd.Timestamp(key[1]).date().isoformat(), "resort": key[0],
+                     "season": w["season"], "obs": round(float(w["obs"]), 2),
+                     "q10": round(float(w["q10"]), 2), "q90": round(float(w["q90"]), 2),
+                     "point": [cell(point, key, m, 2) for m in MATCHUP_METHODS],
+                     "crps": [cell(crps, key, m, 3) for m in MATCHUP_METHODS]})
+    return {"methods": MATCHUP_METHODS, "rows": rows}
+
+
 def published_record(conn: sqlite3.Connection, forecast_dir: Path, today: date) -> list[dict]:
     """Frozen forecasts whose week is over, graded against SNOTEL once all 7 days are in."""
     out = []
@@ -264,6 +299,7 @@ def build(forecast_dir: Path, reports: Path, data: Path, out_dir: Path,
         "calibration": calibration(weekly_scored),
         "history": history(weekly_scored),
         "by_resort": by_resort(weekly_scored),
+        "matchups": matchups(weekly_scored),
         "published": published_record(conn, forecast_dir, today),
         "snowpack": snowpack(conn, today),
         "built": today.isoformat(),

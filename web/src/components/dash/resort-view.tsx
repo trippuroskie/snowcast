@@ -5,10 +5,12 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { fmtDay, fmtShort, pct } from "@/lib/format"
 import { useFmt, type Fmt } from "@/lib/units"
 import { cn } from "@/lib/utils"
+import { comparableWinters } from "@/lib/winters"
 import { isOk, type Forecast, type OkResort, type Payload } from "@/types"
 import { InfoTip } from "./info-tip"
 import { ReplayTimeline } from "./track-charts"
 import { SnowpackHistory } from "./snowpack-history"
+import { HowWeDid } from "./how-we-did"
 
 /*
  * One page for the picked resort: season snowfall, snow summary (scroll back through measured
@@ -149,6 +151,7 @@ export function ResortView({ d, resort, onResort }: {
           <SeasonSnowfall pack={pack} now={now} cur={cur} newWater={newWater} fmt={fmt} />
           <SnowSummary past={past} days={days} fmt={fmt} />
           <SnowpackHistory d={d} resort={resort} />
+          {d.matchups ? <HowWeDid m={d.matchups} history={d.history} names={names} resort={resort} /> : (
           <Card collapseId="historical-week-by-week">
             <CardHeader>
               <CardTitle>Week by week</CardTitle>
@@ -158,6 +161,7 @@ export function ResortView({ d, resort, onResort }: {
               <ReplayTimeline history={d.history} names={names} resort={resort} />
             </CardContent>
           </Card>
+          )}
         </>
       )}
     </div>
@@ -334,8 +338,11 @@ function DayBars({ days, fmt, max, today, leadingMonth, stripStart }: {
 function SeasonSnowfall({ pack, now, cur, newWater, fmt }: {
   pack: RD["pack"]; now: NonNullable<RD["now"]>; cur: number; newWater: (number | null)[]; fmt: Fmt
 }) {
-  const winters = useMemo(() => Object.entries(pack.new_to_date ?? {})
-    .map(([y, v]) => ({ y: Number(y), v })), [pack])
+  // Same winters as the snow-on-the-ground ranking, so both ranks are out of the same number.
+  const winters = useMemo(() => {
+    const same = new Set(comparableWinters(pack, cur))
+    return Object.entries(pack.new_to_date ?? {}).map(([y, v]) => ({ y: Number(y), v })).filter((w) => same.has(w.y))
+  }, [pack, cur])
   const season = sum(newWater)
   const med = median(winters.map((w) => w.v))
   const ranked = [...winters, { y: cur, v: season }].sort((a, b) => b.v - a.v)
@@ -347,8 +354,8 @@ function SeasonSnowfall({ pack, now, cur, newWater, fmt }: {
         <CardTitle className="flex items-center gap-1">
           Season snowfall
           <InfoTip label="About season snowfall">
-            <p>Total new water on the pillow from Oct 1 to {fmtShort(now.date)}, compared with the same stretch of each past winter{pack.borrowed ? ` (winters before ${wyLabel(Math.max(...pack.borrowed.years) + 1)} are from ${pack.borrowed.station} SNOTEL)` : ""}.</p>
-            <p>Only days the pillow rose count, so melt doesn't subtract from it.</p>
+            <p>Total new water on the pillow from Oct 1 to {fmtShort(now.date)}, compared with the same stretch of each of the last {winters.length} winters{pack.borrowed ? ` (winters before ${wyLabel(Math.max(...pack.borrowed.years) + 1)} are from ${pack.borrowed.station} SNOTEL)` : ""}.</p>
+            <p>Only days the pillow rose count, so melt doesn't subtract from it. That's why it can rank differently from Snow on the ground, which is what's left today.</p>
           </InfoTip>
         </CardTitle>
         <CardDescription>Oct 1 – {fmtShort(now.date)}, {wyLabel(cur)}</CardDescription>
@@ -361,7 +368,7 @@ function SeasonSnowfall({ pack, now, cur, newWater, fmt }: {
           )}
         </div>
         <p className="text-sm text-muted-foreground">
-          Ranks <span className="font-semibold text-foreground">#{rank}</span> of {ranked.length} winters on this date
+          Ranks <span className="font-semibold text-foreground">#{rank}</span> of {ranked.length} winters by snow that fell
           {med !== null && <> · median {fmt.amt(med)}</>}
         </p>
       </CardContent>

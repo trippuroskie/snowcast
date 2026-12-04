@@ -16,14 +16,16 @@ function Tip({ title, lines }: { title: string; lines: string[] }) {
 }
 
 /* ---------- replay timeline: weekly range band with what actually fell */
-export function ReplayTimeline({ history, names, resort: selected }: {
-  history: HistoryRow[]; names: Record<string, string>; resort?: string
+/** With `season` set, the parent owns both resort and season and the pickers are hidden. */
+export function ReplayTimeline({ history, names, resort: selected, season: fixedSeason }: {
+  history: HistoryRow[]; names: Record<string, string>; resort?: string; season?: string
 }) {
   const seasons = useMemo(() => [...new Set(history.map((h) => h.season))].filter(
     (s) => history.filter((h) => h.season === s).length > 20), [history])
   const fallback = selected && names[selected] ? selected : (Object.keys(names)[0] ?? "alta")
   const [resort, setResort] = useState(fallback)
-  const [season, setSeason] = useState(seasons[seasons.length - 1] ?? "")
+  const [pickedSeason, setSeason] = useState(seasons[seasons.length - 1] ?? "")
+  const season = fixedSeason ?? pickedSeason
   useEffect(() => { setResort(fallback) }, [fallback])
   const data = history.filter((h) => h.resort === resort && h.season === season).map((h) => ({
     ...h, band: [h.q10, h.q90], mid: [h.q25, h.q75], inside: h.obs >= h.q10 && h.obs <= h.q90,
@@ -37,6 +39,7 @@ export function ReplayTimeline({ history, names, resort: selected }: {
   } satisfies ChartConfig
   return (
     <div className="grid gap-3">
+      {!fixedSeason && (
       <div className="flex flex-wrap items-center gap-2">
         <ToggleGroup type="single" variant="outline" size="sm" className="flex-wrap" value={resort} onValueChange={(v) => v && setResort(v)}>
           {Object.entries(names).map(([k, n]) => <ToggleGroupItem key={k} value={k} className="px-2.5">{n}</ToggleGroupItem>)}
@@ -48,6 +51,7 @@ export function ReplayTimeline({ history, names, resort: selected }: {
           {hits} of {data.length} weeks inside the 80% range
         </span>
       </div>
+      )}
       <ChartContainer config={config} className="aspect-auto h-[300px] w-full">
         <ComposedChart data={data} margin={{ left: -12, right: 8, top: 8, bottom: 0 }}>
           <CartesianGrid vertical={false} />

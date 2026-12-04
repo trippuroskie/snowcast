@@ -6,6 +6,7 @@ import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { fmtShort } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { comparableWinters } from "@/lib/winters"
 import { isOk, type Forecast, type Payload, type Resort, type StationPack } from "@/types"
 import { InfoTip } from "./info-tip"
 
@@ -19,7 +20,6 @@ const at = (s: (number | null)[] | undefined, day: number) => s?.[day] ?? null
 const peakOf = (s: (number | null)[] | undefined) => Math.max(0, ...((s ?? []).filter((v) => v !== null) as number[]))
 // Past winters, newest first. Seven distinct hues after this winter's blue.
 const PAST_COLORS = ["var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", "#8b5cf6", "#06b6d4", "var(--s6)", "#a16207", "#f43f5e", "#64748b"]
-const PICKABLE_YEARS = 20
 const TOP_N = 5
 const PHONE_ROWS = 5 // leaderboard rows on phones before "Show top 10"
 
@@ -58,9 +58,7 @@ function SeasonChart({ d, pack, src, fc }: { d: Payload; pack: StationPack; src:
 
   // Past winters to compare: complete winters in the last 20. Default: last winter plus the
   // five with the biggest peak snowpack.
-  const pickable = useMemo(() => Object.keys(pack.swe).map(Number)
-    .filter((y) => y < cur && y >= cur - PICKABLE_YEARS && pack.swe[String(y)].filter((v) => v !== null).length > 300)
-    .sort((a, b) => b - a), [pack, cur])
+  const pickable = useMemo(() => comparableWinters(pack, cur), [pack, cur])
   const topN = useMemo(() => [...pickable].sort((a, b) => peakOf(pack.swe[String(b)]) - peakOf(pack.swe[String(a)]))
     .slice(0, TOP_N), [pickable, pack])
   const [picked, setPicked] = useState<number[]>(() => [...new Set([...(pickable.includes(prev) ? [prev] : []), ...topN])])
@@ -248,15 +246,16 @@ function DateLeaderboard({ pack, cur, years, picked, colorOf, onToggle }: {
     <Card collapseId="historical-snowiest" className="gap-3">
       <CardHeader>
         <CardTitle className="flex items-center gap-1">
-          Snowiest on {fmtShort(now.date)}
+          <span>Snow on the ground, <span className="whitespace-nowrap">{fmtShort(now.date)}</span></span>
           <InfoTip label="About this ranking">
-            <p>Snow water on {fmtShort(now.date)} in each of the last {years.length} winters at {pack.station}{pack.borrowed ? ` (earlier winters from ${pack.borrowed.station})` : ""}, plus this winter.</p>
+            <p>Snow water sitting on the ground on {fmtShort(now.date)} in each of the last {years.length} winters at {pack.station}{pack.borrowed ? ` (earlier winters from ${pack.borrowed.station})` : ""}, plus this winter.</p>
+            <p>This is what's left after melt and settling, so it can rank differently from Season snowfall, which adds up everything that fell since Oct 1.</p>
             <p>Click a winter to show or hide it on the chart.</p>
           </InfoTip>
         </CardTitle>
         {mine >= 0 && (
           <CardDescription>
-            By snow water · this winter ranks <span className="font-semibold text-foreground tabular-nums">#{mine + 1}</span> of {ranked.length}
+            Snow water on the ground · this winter ranks <span className="font-semibold text-foreground tabular-nums">#{mine + 1}</span> of {ranked.length}
           </CardDescription>
         )}
       </CardHeader>
@@ -324,7 +323,7 @@ function WinterPicker({ years, picked, prev, topN, colorOf, peak, onToggle, onSe
         <span className="mr-1 font-medium text-foreground">Compare</span>
         {preset(`Top ${TOP_N}`, [...new Set([...(years.includes(prev) ? [prev] : []), ...topN])])}
         {preset("Last 10", years.slice(0, 10))}
-        {preset("All 20", years)}
+        {preset(`All ${years.length}`, years)}
         {preset("None", [])}
       </div>
       {/* One scrolling row on phones, wrapped on wider screens. */}
