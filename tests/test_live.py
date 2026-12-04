@@ -69,7 +69,8 @@ def test_site_builds_and_grades_published_forecasts(tmp_path):
         .to_csv(reports / "weekly_summary.csv", index=False)
     pd.DataFrame({"resort": ["alta", "alta"], "issue": pd.to_datetime(["2026-11-05"] * 2),
                   "season": ["2026-27"] * 2, "method": ["emos", "ncep_nbm_conus"], "obs": [0.5, 0.5],
-                  "mu": [0.4, None], "sigma": [0.3, None], "crps": [0.1, 0.3]}) \
+                  "mu": [0.4, None], "sigma": [0.3, None], "crps": [0.1, 0.3],
+                  "point": [0.4, 0.8]}) \
         .to_parquet(data / "weekly_scored.parquet")
     conn = sqlite3.connect(":memory:")
     conn.execute("CREATE TABLE snotel_daily (triplet TEXT, date TEXT, wteq REAL, snwd REAL, "
@@ -85,6 +86,12 @@ def test_site_builds_and_grades_published_forecasts(tmp_path):
     assert len(graded) == 1 and graded[0]["obs"] == pytest.approx(1.4)
     assert blob["history"][0]["q50"] == pytest.approx(0.4, abs=1e-3)
     assert blob["by_resort"][0]["ncep_nbm_conus"] == pytest.approx(0.3)
+    m = blob["matchups"]
+    assert m["methods"][:2] == ["emos", "ncep_nbm_conus"]
+    week = m["rows"][0]
+    assert (week["resort"], week["issue"], week["obs"]) == ("alta", "2026-11-05", 0.5)
+    assert week["crps"][:2] == [0.1, 0.3] and week["point"][:2] == [0.4, 0.8]
+    assert week["crps"][2] is None  # GFS wasn't in this week's scores
     assert json.loads((tmp_path / "site" / "data.json").read_text())["built"] == "2026-11-21"
 
 
