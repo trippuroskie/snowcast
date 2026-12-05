@@ -1,12 +1,14 @@
-import { ChevronDown } from "lucide-react"
+import { ChevronDown, Info } from "lucide-react"
 import { Fragment, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { fmtShort } from "@/lib/format"
+import { sourceOf, type Source } from "@/lib/models"
 import { cn } from "@/lib/utils"
 import type { HistoryRow, Matchups } from "@/types"
 import { InfoTip } from "./info-tip"
+import { ModelSheet, WhyDifferent, type Stat } from "./model-explainer"
 import { ReplayTimeline } from "./track-charts"
 
 /*
@@ -20,18 +22,6 @@ import { ReplayTimeline } from "./track-charts"
 const CLOSE = 0.05 // in. of water between the top two forecasts
 const FIRST_WEEKS = 10 // weeks shown before "Show all"
 
-type Source = { name: string; short: string; color: string }
-
-// Categorical slots from index.css; ours keeps the page's blue.
-const SOURCES: Record<string, Source> = {
-  emos: { name: "Snowcast", short: "Ours", color: "var(--s1)" },
-  ncep_nbm_conus: { name: "NBM", short: "NBM", color: "var(--s2)" },
-  gem_seamless: { name: "GEM", short: "GEM", color: "var(--s3)" },
-  gfs_seamless: { name: "GFS", short: "GFS", color: "var(--s4)" },
-  ecmwf_aifs025_single: { name: "ECMWF AIFS", short: "AIFS", color: "var(--s5)" },
-  ecmwf_ifs025: { name: "ECMWF IFS", short: "IFS", color: "var(--chart-5)" },
-  climatology: { name: "Typical week", short: "Clim.", color: "var(--viz-muted)" },
-}
 const CLOSE_COLOR = "var(--muted)"
 
 const SHORT_RESORT: Record<string, string> = {
@@ -81,7 +71,23 @@ export function HowWeDid({ m, history, names, resort }: {
   const rangeLine = mine.length
     ? `${inside} of ${mine.length} weeks landed inside our 80% range`
     : "No replayed weeks for this resort"
-  const src = (k: number) => SOURCES[m.methods[k]] ?? { name: m.methods[k], short: m.methods[k], color: "var(--viz-muted)" }
+  const src = (k: number) => sourceOf(m.methods[k])
+  const [about, setAbout] = useState<string | null>(null)
+  const pick = (method: string) => setAbout(method)
+  // How each forecast leaned and missed at this resort. The explainer and the model card are about
+  // each model's steady lean, so they use every replayed week whatever season is picked.
+  const statsAll: Stat[] = useMemo(() => {
+    const rs = m.rows.filter((r) => r.resort === resort)
+    return m.methods.map((_, k) => {
+      const both = rs.filter((r) => r.point[k] !== null && r.crps[k] !== null)
+      return {
+        n: both.length,
+        lean: mean(both.map((r) => (r.point[k] as number) - r.obs)),
+        miss: mean(both.map((r) => r.crps[k] as number)),
+      }
+    })
+  }, [m, resort])
+  const where = `${names[resort] ?? resort}, both winters`
 
   return (
     <Card collapseId="historical-how-we-did">
@@ -104,9 +110,11 @@ export function HowWeDid({ m, history, names, resort }: {
           <ToggleGroupItem value="all" className="px-2.5">All</ToggleGroupItem>
         </ToggleGroup>
 
+        <WhyDifferent methods={m.methods} stats={statsAll} where={names[resort] ?? resort} onPick={pick} />
+
         <div className="grid gap-0.5">
           <h3 className="font-medium">Who called it best</h3>
-          <p className="text-sm text-muted-foreground">Which forecast came closest each week. Tap a square for the numbers.</p>
+          <p className="text-sm text-muted-foreground">Which forecast came closest each week. Tap a square for the numbers, or a name to learn about it.</p>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -137,13 +145,15 @@ export function HowWeDid({ m, history, names, resort }: {
           })}
         </div>
 
-        <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
           {m.methods.map((key, k) => (
-            <span key={key} className="flex items-center gap-1.5">
+            <button key={key} type="button" onClick={() => pick(key)} aria-haspopup="dialog"
+                    className="flex min-h-9 items-center gap-1.5 rounded-full border px-2.5 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
               <span className="size-2.5 rounded-sm" style={{ background: src(k).color }} />{src(k).name}
-            </span>
+              <Info aria-hidden="true" className="size-3 text-muted-foreground" />
+            </button>
           ))}
-          <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm" style={{ background: CLOSE_COLOR }} />Close call (≈)</span>
+          <span className="flex items-center gap-1.5 px-1 text-muted-foreground"><span className="size-2.5 rounded-sm" style={{ background: CLOSE_COLOR }} />Close call (≈)</span>
         </div>
 
         <div className="grid gap-1">
@@ -182,7 +192,7 @@ export function HowWeDid({ m, history, names, resort }: {
                     )
                   })}
                 </div>
-                {detail && <WeekDetail r={detail} m={m} name={names[detail.resort]} src={src} />}
+                {detail && <WeekDetail r={detail} m={m} name={names[detail.resort]} src={src} onPick={pick} />}
               </Fragment>
             )
           })}
@@ -210,11 +220,15 @@ export function HowWeDid({ m, history, names, resort }: {
           ))}
         </div>
       </CardContent>
+      <ModelSheet method={about} where={where} onClose={() => setAbout(null)}
+                  stat={about ? statsAll[m.methods.indexOf(about)] : undefined} ours={statsAll[0]} />
     </Card>
   )
 }
 
-function WeekDetail({ r, m, name, src }: { r: Week; m: Matchups; name: string; src: (k: number) => Source }) {
+function WeekDetail({ r, m, name, src, onPick }: {
+  r: Week; m: Matchups; name: string; src: (k: number) => Source; onPick: (method: string) => void
+}) {
   const list = m.methods.map((_, k) => ({ k, said: r.point[k], miss: r.crps[k] }))
     .filter((x): x is { k: number; said: number; miss: number } => x.said !== null && x.miss !== null)
     .sort((a, b) => a.miss - b.miss)
@@ -229,7 +243,10 @@ function WeekDetail({ r, m, name, src }: { r: Week; m: Matchups; name: string; s
       </div>
       {list.map((x) => (
         <div key={x.k} className={cn("grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem] tabular", x.k === 0 && "font-semibold text-primary")}>
-          <span className="flex items-center gap-1.5"><span className="size-2 rounded-sm" style={{ background: src(x.k).color }} />{src(x.k).name}</span>
+          <button type="button" onClick={() => onPick(m.methods[x.k])} aria-haspopup="dialog"
+                  className="flex items-center gap-1.5 text-left underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring">
+            <span className="size-2 rounded-sm" style={{ background: src(x.k).color }} />{src(x.k).name}
+          </button>
           <span className="text-right">{x.said.toFixed(2)}″</span>
           <span className="text-right">{x.miss.toFixed(2)}″</span>
         </div>
