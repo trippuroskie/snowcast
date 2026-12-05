@@ -199,11 +199,15 @@ function groupsOf5(days: Day[], dir: "prev" | "next"): { label: string; days: Da
 
 /** Measured season-to-date on the left, forecast on the right. Opens scrolled to the forecast. */
 function SnowSummary({ past, days, fmt }: { past: Day[]; days: Day[]; fmt: Fmt }) {
-  const prev = groupsOf5(past, "prev")
-  const ahead = groupsOf5(days, "next")
-  const groups = [...prev, ...ahead]
-  const max = Math.max(BIG_DAY, ...past.map((x) => x.water ?? 0), ...days.map((x) => x.water ?? 0))
   const today = todayISO()
+  // Split at today (not at the last SNOTEL reading), so the strip opens with today first.
+  const all = [...past, ...days]
+  const before = all.filter((x) => x.date < today)
+  const from = all.filter((x) => x.date >= today)
+  const prev = groupsOf5(before, "prev")
+  const ahead = groupsOf5(from, "next")
+  const groups = [...prev, ...ahead]
+  const max = Math.max(BIG_DAY, ...all.map((x) => x.water ?? 0))
   const strip = useRef<HTMLDivElement>(null)
   const start = useRef<HTMLDivElement>(null)
 
@@ -213,7 +217,7 @@ function SnowSummary({ past, days, fmt }: { past: Day[]; days: Day[]; fmt: Fmt }
     const align = () => {
       if (s.scrollWidth <= s.clientWidth) return
       const left = m.getBoundingClientRect().left - s.getBoundingClientRect().left + s.scrollLeft
-      s.scrollLeft = Math.max(0, left - 16)
+      s.scrollLeft = Math.max(0, left - 12)
     }
     align()
     const id = requestAnimationFrame(align)
@@ -226,21 +230,21 @@ function SnowSummary({ past, days, fmt }: { past: Day[]; days: Day[]; fmt: Fmt }
         <CardTitle className="flex items-center gap-1">
           Snow summary
           <InfoTip label="About the snow summary">
-            <p>Scroll left for measured days from the SNOTEL pillow (solid bars; orange days have about {fmt.unit === "snow" ? `${Math.round(BIG_DAY * 12.5)}″ of snow` : `${BIG_DAY}″ of water`} or more). Days ahead are the forecast (faded). The strip starts on the forecast.</p>
+            <p>Scroll left for measured days from the SNOTEL pillow (solid bars; orange days have about {fmt.unit === "snow" ? `${Math.round(BIG_DAY * 12.5)}″ of snow` : `${BIG_DAY}″ of water`} or more). Days ahead are the forecast (faded). The strip starts on today.</p>
             <p>Dashed grey days are past the 7-day corrected forecast: the plain average of the weather models that reach that far, not corrected or graded.</p>
           </InfoTip>
         </CardTitle>
       </CardHeader>
       <CardContent className="px-0 sm:px-6">
         <div ref={strip}
-             className="flex items-stretch gap-5 overflow-x-auto overscroll-x-contain px-3 pb-1 snap-x snap-proximity sm:px-0">
+             className="flex items-stretch gap-5 overflow-x-auto overscroll-x-contain scroll-px-3 px-3 pb-1 snap-x snap-proximity sm:scroll-px-0 sm:px-0">
           {groups.map((g, i) => {
             const prevDate = i === 0 ? null : groups[i - 1].days[groups[i - 1].days.length - 1]?.date
             const leadingMonth = !prevDate || monthOf(prevDate) !== monthOf(g.days[0].date)
             return (
               <Group key={g.label} {...g} fmt={fmt} max={max} today={today}
                      leadingMonth={leadingMonth} stripStart={i === 0}
-                     startRef={g.label.startsWith("Next 1") ? start : undefined} />
+                     startRef={i === (ahead.length ? prev.length : groups.length - 1) ? start : undefined} />
             )
           })}
         </div>
