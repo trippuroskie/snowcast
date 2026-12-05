@@ -1,5 +1,5 @@
 import { ChevronDown, Info } from "lucide-react"
-import { Fragment, useCallback, useMemo, useState } from "react"
+import { Fragment, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -74,9 +74,10 @@ export function HowWeDid({ m, history, names, resort }: {
   const src = (k: number) => sourceOf(m.methods[k])
   const [about, setAbout] = useState<string | null>(null)
   const pick = (method: string) => setAbout(method)
-  // How each forecast leaned and missed at this resort over the chosen winters.
-  const statsOf = useCallback((pool: Week[]): Stat[] => {
-    const rs = pool.filter((r) => r.resort === resort)
+  // How each forecast leaned and missed at this resort. The explainer and the model card are about
+  // each model's steady lean, so they use every replayed week whatever season is picked.
+  const statsAll: Stat[] = useMemo(() => {
+    const rs = m.rows.filter((r) => r.resort === resort)
     return m.methods.map((_, k) => {
       const both = rs.filter((r) => r.point[k] !== null && r.crps[k] !== null)
       return {
@@ -85,11 +86,8 @@ export function HowWeDid({ m, history, names, resort }: {
         miss: mean(both.map((r) => r.crps[k] as number)),
       }
     })
-  }, [resort, m.methods])
-  const stats = useMemo(() => statsOf(rows), [statsOf, rows])
-  // The explainer is about each model's steady lean, so it always uses every replayed week.
-  const statsAll = useMemo(() => statsOf(m.rows), [statsOf, m.rows])
-  const where = `${names[resort] ?? resort}, ${season === "all" ? "both winters" : season}`
+  }, [m, resort])
+  const where = `${names[resort] ?? resort}, both winters`
 
   return (
     <Card collapseId="historical-how-we-did">
@@ -223,7 +221,7 @@ export function HowWeDid({ m, history, names, resort }: {
         </div>
       </CardContent>
       <ModelSheet method={about} where={where} onClose={() => setAbout(null)}
-                  stat={about ? stats[m.methods.indexOf(about)] : undefined} ours={stats[0]} />
+                  stat={about ? statsAll[m.methods.indexOf(about)] : undefined} ours={statsAll[0]} />
     </Card>
   )
 }

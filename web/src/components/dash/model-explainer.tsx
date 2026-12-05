@@ -63,7 +63,7 @@ function Fact({ label, value }: { label: string; value: string }) {
 // Coarsest squares first, so the lean lines up with how much of the mountain each model sees.
 const BY_GRID = ["ecmwf_ifs025", "ecmwf_aifs025_single", "gfs_seamless", "gem_seamless", "ncep_nbm_conus", "emos"]
 
-/** Why the raw models come up short in the Wasatch, and what Snowcast does about it. Folded by default. */
+/** Each model's lean at a glance; tap a name for its card. Why they lean is folded behind a button. */
 export function WhyDifferent({ methods, stats, where, onPick }: {
   methods: string[]; stats: Stat[]; where: string; onPick: (method: string) => void
 }) {
@@ -74,19 +74,46 @@ export function WhyDifferent({ methods, stats, where, onPick }: {
   const raw = rows.filter((r) => r.key !== "emos")
   const short = raw.filter((r) => r.lean <= -0.1).length
   const teaser = !raw.length ? "How the forecasts differ, and what Snowcast does about it."
-    : short > raw.length / 2 ? `Most models say too little at ${where}. Snowcast corrects for it.`
-    : `At ${where} the models lean less. Snowcast still corrects them and adds a range.`
+    : short > raw.length / 2 ? `Most models say too little at ${where}. Snowcast corrects for that. Inches of water a week, both winters:`
+    : `At ${where} the models lean less, but Snowcast still corrects them. Inches of water a week, both winters:`
   const scale = Math.max(0.5, ...rows.map((r) => Math.abs(r.lean)))
 
   return (
-    <div className="grid gap-4 rounded-xl bg-muted/50 p-3">
+    <div className="grid gap-3 rounded-xl bg-muted/50 p-3">
+      <div className="grid gap-0.5">
+        <span className="font-medium">Why Snowcast is different</span>
+        <span className="text-sm text-muted-foreground">{teaser}</span>
+      </div>
+
+      {rows.length > 0 && (
+        <div className="grid gap-1" role="group" aria-label={`How far each forecast leans at ${where}, both winters`}>
+          {rows.map((r) => {
+            const w = Math.min(50, (Math.abs(r.lean) / scale) * 50)
+            return (
+              <div key={r.key} className="grid grid-cols-[6rem_1fr_3.25rem] items-center gap-2 text-sm">
+                <button type="button" onClick={() => onPick(r.key)} aria-haspopup="dialog"
+                        className={cn("flex min-h-9 items-center text-left underline decoration-dotted decoration-muted-foreground/60 underline-offset-4 hover:decoration-solid focus-visible:outline-2 focus-visible:outline-ring",
+                          r.key === "emos" && "font-semibold text-primary")}>
+                  {r.s.name}
+                </button>
+                <div className="relative h-2.5" aria-hidden="true">
+                  <span className="absolute inset-y-[-3px] left-1/2 w-px bg-muted-foreground/50" />
+                  <span className="absolute inset-y-0 rounded" style={{ background: r.s.color, ...(r.lean < 0 ? { right: "50%" } : { left: "50%" }), width: `${Math.max(w, 1)}%` }} />
+                </div>
+                <span className={cn("text-right tabular", r.key === "emos" && "font-semibold")}>{r.lean > 0 ? "+" : ""}{r.lean.toFixed(2)}″</span>
+              </div>
+            )
+          })}
+          <div className="grid grid-cols-[6rem_1fr_3.25rem] gap-2 text-[11px] text-muted-foreground">
+            <span>Tap a name</span><span className="flex justify-between"><span>too little</span><span>too much</span></span><span />
+          </div>
+        </div>
+      )}
+
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}
-              className="flex min-h-11 items-center justify-between gap-3 text-left focus-visible:outline-2 focus-visible:outline-ring">
-        <span className="grid gap-0.5">
-          <span className="font-medium">Why Snowcast is different</span>
-          <span className="text-sm text-muted-foreground">{teaser}</span>
-        </span>
-        <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
+              className="flex min-h-11 items-center gap-1.5 justify-self-start text-sm font-medium text-primary focus-visible:outline-2 focus-visible:outline-ring">
+        {open ? "Hide the explanation" : "Why do they lean?"}
+        <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} />
       </button>
 
       {open && (
@@ -104,36 +131,8 @@ export function WhyDifferent({ methods, stats, where, onPick }: {
               squeezes out less, so the coarsest models tend to come up short, most of all at Alta and Snowbird.
             </p>
           </figure>
-
-          <div className="grid content-start gap-5">
-            {rows.length > 0 && (
-              <div className="grid gap-2">
-                <div className="grid gap-0.5">
-                  <span className="font-medium">How far each one leans at {where}</span>
-                  <span className="text-xs text-muted-foreground">Average of what it said minus what fell, inches of water a week, both winters. Tap a name for more.</span>
-                </div>
-                {rows.map((r) => {
-                  const w = Math.min(50, (Math.abs(r.lean) / scale) * 50)
-                  return (
-                    <div key={r.key} className="grid grid-cols-[6.5rem_1fr_3.25rem] items-center gap-2">
-                      <button type="button" onClick={() => onPick(r.key)}
-                              className={cn("grid min-h-9 text-left leading-tight underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring", r.key === "emos" && "font-semibold text-primary")}>
-                        {r.s.name}<span className="text-[11px] font-normal text-muted-foreground">{r.s.grid ?? "corrected"}</span>
-                      </button>
-                      <div className="relative h-3" aria-hidden="true">
-                        <span className="absolute inset-y-[-3px] left-1/2 w-px bg-muted-foreground/50" />
-                        <span className="absolute inset-y-0 rounded" style={{ background: r.s.color, ...(r.lean < 0 ? { right: "50%" } : { left: "50%" }), width: `${Math.max(w, 1)}%` }} />
-                      </div>
-                      <span className={cn("text-right tabular", r.key === "emos" && "font-semibold")}>{r.lean > 0 ? "+" : ""}{r.lean.toFixed(2)}″</span>
-                    </div>
-                  )
-                })}
-                <div className="grid grid-cols-[6.5rem_1fr_3.25rem] gap-2 text-[11px] text-muted-foreground">
-                  <span /><span className="flex justify-between"><span>too little</span><span>too much</span></span><span />
-                </div>
-              </div>
-            )}
-
+          <div className="grid content-start gap-3">
+            <span className="font-medium">What Snowcast does about it</span>
             <ol className="grid gap-3">
               <Step n={1} title="Listens to all of them.">No single model wins every week, so it starts from what they say together.</Step>
               <Step n={2} title="Corrects each resort's lean.">It learned from past SNOTEL weeks how far the models run short or long at each resort, and scales them to match.</Step>
