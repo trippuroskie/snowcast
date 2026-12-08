@@ -43,6 +43,16 @@ jobs:
         continue-on-error: true
         run: uv run snowcast ingest-snotel --start "$(date -d '45 days ago' +%F)"
 
+      # Thursdays: pull the last 21 days of archived model runs so newly finished weeks enter
+      # EMOS's training set before this week's forecast is fit and frozen. Non-blocking on outage.
+      - name: Refresh archived forecasts (Thursdays, last 21 days)
+        id: archive
+        continue-on-error: true
+        run: |
+          if [ "$(date +%u)" = 4 ]; then
+            uv run snowcast ingest-forecasts --start "$(date -d '21 days ago' +%F)"
+          fi
+
       - name: Issue forecast (Thursdays)
         id: forecast
         run: |
@@ -97,8 +107,13 @@ jobs:
           mkdir -p deploy && cp site/index.html deploy/
           npx --yes vercel@62.2.0 deploy deploy --prod --yes --token "$VERCEL_TOKEN"
 
-      - name: Report a failed SNOTEL refresh
-        if: steps.snotel.outcome == 'failure'
+      - name: Report a failed data refresh
+        if: steps.snotel.outcome == 'failure' || steps.archive.outcome == 'failure'
         run: |
-          echo "::error::SNOTEL refresh failed; the page was deployed with the previous readings."
+          if [ "${{ steps.snotel.outcome }}" = "failure" ]; then
+            echo "::error::SNOTEL refresh failed; the page was deployed with the previous readings."
+          fi
+          if [ "${{ steps.archive.outcome }}" = "failure" ]; then
+            echo "::error::Archived forecast refresh failed; EMOS used the previous training rows."
+          fi
           exit 1

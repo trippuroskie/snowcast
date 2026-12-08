@@ -1,33 +1,35 @@
 # Snowcast
 
-Weekly snowfall forecasts for five Utah ski resorts, scored honestly against SNOTEL.
-A practice project for deployed ML, scoped in DailyTask DT-599.
+> Calibrated weekly snowfall forecasts for five Utah ski resorts, scored honestly against SNOTEL.
 
-> Not an avalanche or official forecast. For safety decisions use
+[![Live Site](https://img.shields.io/badge/site-snowcast.trippuroskie.com-0ea5e9?style=flat-square)](https://snowcast.trippuroskie.com)
+[![CI](https://img.shields.io/github/actions/workflow/status/trippuroskie/snowcast/ci.yml?branch=main&style=flat-square&label=ci)](https://github.com/trippuroskie/snowcast/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-6e5aff?style=flat-square)](LICENSE)
+
+<p align="center">
+  <a href="https://snowcast.trippuroskie.com">
+    <img src="docs/assets/demo.gif" alt="Snowcast dashboard demo on snowcast.trippuroskie.com" width="380" />
+  </a>
+</p>
+
+> **Not an avalanche or official forecast.** For safety decisions use
 > [NWS Salt Lake City](https://www.weather.gov/slc/) and the
 > [Utah Avalanche Center](https://utahavalanchecenter.org/).
 
-## Status
+## Overview
 
-**Phase 1 (data + baselines): first results in [`reports/baselines.md`](reports/baselines.md).**
-The code ingests SNOTEL observations and archived Open-Meteo forecasts into SQLite, then scores
-a ladder of baselines. Nothing is deployed. The VPS deploy is Phase 3.
+Snowcast blends six numerical weather models (NBM, GFS, ECMWF IFS, ECMWF AIFS, GEM, and ICON) into
+calibrated probabilistic weekly snowfall forecasts for five Wasatch ski resorts, then grades every
+frozen Thursday forecast publicly against USDA SNOTEL snow-pillow measurements.
 
-Headline for weekly Friday to Thursday totals: 228 resort-weeks, from the 2024-25 and 2025-26
-seasons plus the first week of 2026-27 (5 resort-weeks):
+**Backtest headline** (228 resort-weeks across the 2024-25 and 2025-26 seasons plus the first week
+of 2026-27; full tables in [`reports/baselines.md`](reports/baselines.md)):
+- **Raw models under-forecast mountain snow.** GFS is low by 0.43 in. of SWE per week and IFS by
+  0.56 in., with the biggest misses at Alta and Snowbird.
 - **NBM barely beats climatology** (CRPS skill +0.02).
-- **The raw multi-model ensemble beats NBM** (CRPS 0.45 vs 0.64 in of SWE). The bias-corrected
-  mean beats NBM too (0.50). In both cases the 90% interval excludes zero.
-- **The raw models under-forecast.** GFS is low by 0.43 in a week and IFS by 0.56, the biggest
-  misses being at Alta and Snowbird.
-
-| Phase | Scope |
-|---|---|
-| 0 | VPS check (GBrain memory, swap) and private-access decision |
-| **1** | **Data ingest, observed-snow definition, baseline backtest (this repo, runs locally)** |
-| 2 | Model: bias-corrected ensemble, LightGBM / EMOS quantiles, snow-to-liquid ratio |
-| 3 | Deploy to the VPS: systemd timers with memory caps, static site, private access |
-| 4 | Live season: frozen Thursday forecasts, daily scoring |
+- **EMOS beats NBM and every raw model** — weekly CRPS **0.370** vs **0.450** for the raw
+  multi-model ensemble and **0.637** for NBM, best at every resort and in both full seasons. Its
+  10–90% range catches **86.0%** of outcomes (matching its 85.6% promised coverage).
 
 ## Resorts and truth stations
 
@@ -183,23 +185,26 @@ fetch the last few weeks.
 
 ## Deployment
 
-The page is live at <https://snowcast.trippuroskie.com> (public; also <https://snowcast-ten.vercel.app>). It runs without a server:
+The page is live at <https://snowcast.trippuroskie.com>. It runs without a server:
 
-- **`.github/workflows/update.yml`** runs daily at 05:30 Mountain (12:30 UTC). It downloads the
-  SQLite database from the `state` release, refreshes the last 45 days of SNOTEL, saves the daily
-  outlook to `outlooks/`, builds the page
-  and deploys `index.html` to the Vercel project `snowcast` with `vercel deploy --prod`. On
-  Thursdays it also issues the week's forecast, commits `forecasts/YYYY-MM-DD.json` and saves a
-  dated copy of the database to the release. Run it by hand from the Actions tab to retry a
-  failed run; a missed Thursday can only be retried the same day, because a later forecast
-  would see newer model runs than one issued on Thursday.
-- **`.github/workflows/ci.yml`** runs ruff, pytest and the web build on each push, and fails if
+- **`.github/workflows/update.yml`** runs daily at 05:30 MST / 06:30 MDT (12:30 UTC). It downloads
+  the SQLite database from the `state` release, refreshes the last 45 days of SNOTEL, fits EMOS and
+  saves the daily outlook to `outlooks/`, builds the static page, and deploys `index.html` to
+  Vercel. On **Thursdays** it also refreshes the last 21 days of archived model runs (so newly
+  finished weeks enter EMOS's training set automatically), freezes the week's graded forecast to
+  `forecasts/YYYY-MM-DD.json`, and saves a dated backup of the database to the release.
+- **`.github/workflows/ci.yml`** runs `ruff`, `pytest`, and the web build on each push, and fails if
   the committed page template doesn't match what `web/` builds.
 - **State:** the `state` release holds `snowcast.sqlite.gz` (overwritten daily) and
-  `weekly_scored.parquet`. The backtest still runs on a laptop; after a new backtest, upload the
-  new scores with `gh release upload state data/weekly_scored.parquet --clobber`.
-- **Settings:** secret `VERCEL_TOKEN`; variables `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`. GitHub
-  emails the repo owner when a scheduled run fails.
+  `weekly_scored.parquet`. The full seasonal backtest runs locally; after a new backtest, upload
+  updated scores with `gh release upload state data/weekly_scored.parquet --clobber`.
+- **Settings:** secret `VERCEL_TOKEN`; variables `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`.
+
+## Contributing
+
+This is a personal project shared publicly for reference and inspiration. **I am not actively
+accepting pull requests, issues, or feature requests** (see [`CONTRIBUTING.md`](CONTRIBUTING.md)).
+Feel free to fork it and adapt it to your own resorts under the MIT License.
 
 ## Data credits
 
@@ -207,3 +212,7 @@ The page is live at <https://snowcast.trippuroskie.com> (public; also <https://s
 - ECMWF IFS and AIFS forecasts, © ECMWF, CC BY 4.0
 - NOAA NCEP (GFS, NBM), Environment and Climate Change Canada (GEM) and DWD (ICON)
 - USDA NRCS SNOTEL via the AWDB API
+
+## License
+
+[MIT](LICENSE) • Tripp Uroskie

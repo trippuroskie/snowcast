@@ -3,6 +3,7 @@ name = "snowcast"
 version = "0.1.0"
 description = "Weekly snowfall forecasts for Utah ski resorts, scored against SNOTEL"
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
     "lightgbm>=4.7.0",
