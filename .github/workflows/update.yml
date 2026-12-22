@@ -41,6 +41,7 @@ jobs:
       - name: Refresh SNOTEL (last 45 days)
         id: snotel
         continue-on-error: true
+        timeout-minutes: 8  # an unreachable host must not use up the job's 30 minutes
         run: uv run snowcast ingest-snotel --start "$(date -d '45 days ago' +%F)"
 
       # Thursdays: pull the last 21 days of archived model runs so newly finished weeks enter
@@ -48,6 +49,7 @@ jobs:
       - name: Refresh archived forecasts (Thursdays, last 21 days)
         id: archive
         continue-on-error: true
+        timeout-minutes: 8
         run: |
           if [ "$(date +%u)" = 4 ]; then
             uv run snowcast ingest-forecasts --start "$(date -d '21 days ago' +%F)"
