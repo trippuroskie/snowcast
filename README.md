@@ -158,7 +158,7 @@ and grades have to compare like with like.
 
 It is a single page for the resort picked at the top:
 
-- **Season snowfall**: this winter's total against the median and its rank on this date.
+- **Estimated snowfall at the SNOTEL station**: this winter's total against the median and its rank on this date.
 - **Snow summary**: a horizontally scrolling strip of daily bars — measured season-to-date on
   the left, then the next 15 days of forecast (days 8–15 raw models). The default view is the
   forecast; scroll left to see past measured days.

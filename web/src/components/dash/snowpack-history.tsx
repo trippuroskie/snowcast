@@ -249,7 +249,7 @@ function DateLeaderboard({ pack, cur, years, picked, colorOf, onToggle }: {
           <span>Snow on the ground, <span className="whitespace-nowrap">{fmtShort(now.date)}</span></span>
           <InfoTip label="About this ranking">
             <p>Snow water sitting on the ground on {fmtShort(now.date)} in each of the last {years.length} winters at {pack.station}{pack.borrowed ? ` (earlier winters from ${pack.borrowed.station})` : ""}, plus this winter.</p>
-            <p>This is what's left after melt and settling, so it can rank differently from Season snowfall, which adds up everything that fell since Oct 1.</p>
+            <p>This is what's left after melt and settling, so it can rank differently from the season total at the top of the page, which adds up everything that fell since Oct 1.</p>
             <p>Click a winter to show or hide it on the chart.</p>
           </InfoTip>
         </CardTitle>
