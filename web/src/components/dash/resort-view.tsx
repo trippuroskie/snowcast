@@ -148,7 +148,7 @@ export function ResortView({ d, resort, onResort }: {
         <Card><CardContent className="text-sm text-muted-foreground">No recent reading from {pack.station} SNOTEL.</CardContent></Card>
       ) : (
         <>
-          <SeasonSnowfall pack={pack} now={now} cur={cur} newWater={newWater} fmt={fmt} />
+          <SeasonSnowfall resort={resort} pack={pack} now={now} cur={cur} newWater={newWater} fmt={fmt} />
           <SnowSummary past={past} days={days} fmt={fmt} />
           <SnowpackHistory d={d} resort={resort} />
           {d.matchups ? <HowWeDid m={d.matchups} history={d.history} names={names} resort={resort} /> : (
@@ -339,8 +339,12 @@ function DayBars({ days, fmt, max, today, leadingMonth, stripStart }: {
 
 /* --------------------------------------------------------------------------- Season snowfall */
 
-function SeasonSnowfall({ pack, now, cur, newWater, fmt }: {
-  pack: RD["pack"]; now: NonNullable<RD["now"]>; cur: number; newWater: (number | null)[]; fmt: Fmt
+/** Resorts whose own season total usually runs above our estimate, with their stake's elevation as
+ * listed by Ski Utah (Dec 2026). Brighton's was higher in 13 of the 14 winters 2012-13 to 2025-26. */
+const HIGHER_STAKE_FT: Record<string, number> = { brighton: 9500 }
+
+function SeasonSnowfall({ resort, pack, now, cur, newWater, fmt }: {
+  resort: string; pack: RD["pack"]; now: NonNullable<RD["now"]>; cur: number; newWater: (number | null)[]; fmt: Fmt
 }) {
   // Same winters as the snow-on-the-ground ranking, so both ranks are out of the same number.
   const winters = useMemo(() => {
@@ -348,6 +352,7 @@ function SeasonSnowfall({ pack, now, cur, newWater, fmt }: {
     return Object.entries(pack.new_to_date ?? {}).map(([y, v]) => ({ y: Number(y), v })).filter((w) => same.has(w.y))
   }, [pack, cur])
   const season = sum(newWater)
+  const stakeFt = HIGHER_STAKE_FT[resort]
   const med = median(winters.map((w) => w.v))
   const ranked = [...winters, { y: cur, v: season }].sort((a, b) => b.v - a.v)
   const rank = ranked.findIndex((r) => r.y === cur) + 1
@@ -356,17 +361,17 @@ function SeasonSnowfall({ pack, now, cur, newWater, fmt }: {
     <Card collapseId="historical-season-snowfall">
       <CardHeader>
         <CardTitle className="flex items-center gap-1">
-          Season snowfall
-          <InfoTip label="About season snowfall">
+          {fmt.unit === "snow" ? "Estimated snowfall" : "New snow water"} at the SNOTEL station
+          <InfoTip label="About this season total">
             <p>Total new water on the pillow from Oct 1 to {fmtShort(now.date)}, compared with the same stretch of each of the last {winters.length} winters{pack.borrowed ? ` (winters before ${wyLabel(Math.max(...pack.borrowed.years) + 1)} are from ${pack.borrowed.station} SNOTEL)` : ""}.</p>
             <p>Only days the pillow rose count, so melt doesn't subtract from it. That's why it can rank differently from Snow on the ground, which is what's left today.</p>
           </InfoTip>
         </CardTitle>
-        <CardDescription>Oct 1 – {fmtShort(now.date)}, {wyLabel(cur)}</CardDescription>
+        <CardDescription>Oct 1 – {fmtShort(now.date)}, {wyLabel(cur)} · {pack.station}, {pack.elev_ft.toLocaleString()} ft</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         <div className="flex items-baseline gap-3">
-          <span className="text-5xl font-semibold tracking-tight tabular-nums">{fmt.amt(season).replace("≈", "")}</span>
+          <span className="text-5xl font-semibold tracking-tight tabular-nums">{fmt.amt(season)}</span>
           {med !== null && med > 0 && (
             <span className={cn("text-sm font-medium", season >= med ? "text-primary" : "text-viz-2")}>{pct(season / med)} of median</span>
           )}
@@ -375,6 +380,11 @@ function SeasonSnowfall({ pack, now, cur, newWater, fmt }: {
           Ranks <span className="font-semibold text-foreground">#{rank}</span> of {ranked.length} winters by snow that fell
           {med !== null && <> · median {fmt.amt(med)}</>}
         </p>
+        {stakeFt !== undefined && (
+          <p className="text-xs text-muted-foreground">
+            {pack.name}&apos;s own snowfall total usually runs higher. Its snow stake is listed at {stakeFt.toLocaleString()} ft; this station is at {pack.elev_ft.toLocaleString()} ft.
+          </p>
+        )}
       </CardContent>
     </Card>
   )
