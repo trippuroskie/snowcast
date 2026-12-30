@@ -365,6 +365,9 @@ function SeasonSnowfall({ resort, pack, now, cur, newWater, fmt }: {
           <InfoTip label="About this season total">
             <p>Total new water on the pillow from Oct 1 to {fmtShort(now.date)}, compared with the same stretch of each of the last {winters.length} winters{pack.borrowed ? ` (winters before ${wyLabel(Math.max(...pack.borrowed.years) + 1)} are from ${pack.borrowed.station} SNOTEL)` : ""}.</p>
             <p>Only days the pillow rose count, so melt doesn't subtract from it. That's why it can rank differently from Snow on the ground, which is what's left today.</p>
+            {stakeFt !== undefined && (
+              <p>{pack.name}'s own snowfall total usually runs higher. Its snow stake is listed at {stakeFt.toLocaleString()} ft; this station is at {pack.elev_ft.toLocaleString()} ft.</p>
+            )}
           </InfoTip>
         </CardTitle>
         <CardDescription>Oct 1 – {fmtShort(now.date)}, {wyLabel(cur)} · {pack.station}, {pack.elev_ft.toLocaleString()} ft</CardDescription>
@@ -380,11 +383,6 @@ function SeasonSnowfall({ resort, pack, now, cur, newWater, fmt }: {
           Ranks <span className="font-semibold text-foreground">#{rank}</span> of {ranked.length} winters by snow that fell
           {med !== null && <> · median {fmt.amt(med)}</>}
         </p>
-        {stakeFt !== undefined && (
-          <p className="text-xs text-muted-foreground">
-            {pack.name}&apos;s own snowfall total usually runs higher. Its snow stake is listed at {stakeFt.toLocaleString()} ft; this station is at {pack.elev_ft.toLocaleString()} ft.
-          </p>
-        )}
       </CardContent>
     </Card>
   )
